@@ -30,7 +30,7 @@
     true(),                                         "Out of scope")
 | eval last_assessed_date=strftime(last_assessed,"%F")
 | fields host device_category kpi_group va_scannable cmdb_status cmdb_env cmdb_class vendor app_id appname ip r7_hostname r7_os r7_site_env last_assessed last_assessed_date days_since critical severe risk mapping_status
-| where (like(lower(host), lower("%$am_host$%")) OR like(mvjoin(ip," "), "%$am_host$%")) AND like(lower(coalesce(mvjoin(r7_os," "),"")), lower("%$am_os$%")) AND like(lower(coalesce(mvjoin(appname," "),"")), lower("%$am_app$%"))
+| where like(lower(coalesce(host,"")." ".coalesce(mvjoin(ip," "),"")." ".coalesce(mvjoin(r7_os," "),"")." ".coalesce(mvjoin(appname," "),"")), lower("%$am_q$%"))
 ]]></query>
     <earliest>-24h</earliest>
     <latest>now</latest>
@@ -66,7 +66,7 @@
     issue="Scannable server, no Rapid7 site",                        "Add to a Rapid7 site and scan schedule",
     issue="Unknown device type, classify in CMDB",                   "Set LineOfBusiness or an application relationship in CMDB")
 | eval issue=if(issue="In Rapid7, not in CMDB", "In a Rapid7 site, not in CMDB", issue)
-| where (like(lower(coalesce(host,"")), lower("%$am_host$%")) OR like(coalesce(mvjoin(ip," "),""), "%$am_host$%")) AND like(lower(coalesce(mvjoin(appname," "),"")), lower("%$am_app$%"))
+| where like(lower(coalesce(host,"")." ".coalesce(mvjoin(ip," "),"")." ".coalesce(mvjoin(appname," "),"")), lower("%$am_q$%"))
 | table issue action host device_category va_scannable cmdb_status cmdb_env r7_env r7c vendor app_id appname ip
 ]]></query>
     <earliest>-24h</earliest>
@@ -81,11 +81,11 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
 | eval r7_host=upper(replace(r7_hostname,"\..*$$",""))
 | lookup cmdb_assets.csv host AS r7_host OUTPUT cmdb_status AS cmdb_status_by_name
 | where isnull(cmdb_host_by_ip) AND isnull(cmdb_status_by_name)
-| where (like(lower(coalesce(r7_hostname,"")), lower("%$am_host$%")) OR like(ip, "%$am_host$%")) AND like(lower(coalesce(r7_os,"")), lower("%$am_os$%"))
+| where like(lower(coalesce(r7_hostname,"")." ".coalesce(ip,"")." ".coalesce(r7_os,"")), lower("%$am_q$%"))
 | eval days_since=round((now()-last_assessed)/86400,0)
 | eval last_assessed=strftime(last_assessed,"%F")
 | table ip r7_hostname r7_os r7_site last_assessed days_since critical severe
-| eval suggested_action=if(days_since>90, "Not seen for ".days_since." days: confirm retired, then delete from Rapid7 (1.2.0)", "Register in CMDB (export for the CMDB team)")
+| eval suggested_action=if(days_since>90, "Not seen for ".days_since." days: confirm retired, then delete from Rapid7 (Delete / tag, below)", "Register in CMDB (export for the CMDB team)")
 ]]></query>
     <earliest>-5h</earliest>
     <latest>now</latest>
@@ -113,7 +113,7 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
     isnull(r7_host),                                                    "P3 - no hostname, identify",
     true(),                                                             "P3 - replaced or IP reused, update CMDB")
 | stats values(ip) as ip values(r7_hostname) as r7_hostname values(r7_os) as r7_os min(days_since) as days_since max(critical) as critical max(severe) as severe by priority host device_category
-| where (like(lower(host), lower("%$am_host$%")) OR like(mvjoin(ip," "), "%$am_host$%")) AND like(lower(coalesce(mvjoin(r7_os," "),"")), lower("%$am_os$%"))
+| where like(lower(coalesce(host,"")." ".coalesce(mvjoin(ip," "),"")." ".coalesce(mvjoin(r7_os," "),"")), lower("%$am_q$%"))
 | eval suggested_action=case(like(priority,"P1%"),"Confirm shutdown with the owner (never deleted automatically)", like(priority,"P2%"),"Network / infra team: confirm device status or fix CMDB", true(),"Identify the device and update CMDB")
 | sort 0 priority - critical
 ]]></query>
@@ -130,7 +130,7 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
       <choice value="*">All</choice>
       <default>WORKING_ACTIVE</default>
     </input>
-    <input type="multiselect" token="cat" searchWhenChanged="true">
+    <input type="multiselect" token="cat" searchWhenChanged="true" depends="$more$">
       <label>Device category</label>
       <choice value="*">All</choice>
       <choice value="SERVER">SERVER</choice>
@@ -159,7 +159,7 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
       <choice value="DECOMMISSIONED">DECOMMISSIONED</choice>
       <default>*</default>
     </input>
-    <input type="dropdown" token="gap_group" searchWhenChanged="true">
+    <input type="dropdown" token="gap_group" searchWhenChanged="true" depends="$more$">
       <label>Gap list scope</label>
       <choice value="Server">Server (SERVER + VENDOR_APPLIANCE)</choice>
       <choice value="Network">Network</choice>
@@ -167,19 +167,34 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
       <choice value="Out of scope">Out of scope</choice>
       <default>Server</default>
     </input>
-    <input type="text" token="am_host" searchWhenChanged="true">
-      <label>Hostname or IP</label>
-      <default></default>
-    </input>
-    <input type="text" token="am_os" searchWhenChanged="true">
-      <label>OS (Rapid7)</label>
-      <default></default>
-    </input>
-    <input type="text" token="am_app" searchWhenChanged="true">
-      <label>Application</label>
+    <input type="text" token="am_q" id="r7q" searchWhenChanged="true">
+      <label>Search host, IP, OS or application</label>
       <default></default>
     </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_asset_management">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
 
   <init>
     <set token="sec_cov">1</set>
@@ -436,7 +451,7 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
       <html>
         <p style="margin:8px 0">
           <button class="btn btn-primary" data-r7-set="req_nonce" data-r7-value="nonce" data-r7-confirm="Create the fix request for the selected assets?">Create fix request</button>
-          <span style="margin-left:12px;color:#a9b4bf">Export any table with its Export button (CSV) for the CMDB team. Delete and tag in Rapid7, with a second approver, come in 1.2.0.</span>
+          <span style="margin-left:12px;color:#a9b4bf">Export any table with its Export button (CSV) for the CMDB team. To delete or tag assets in Rapid7 (with a second approver), use the section below.</span>
         </p>
       </html>
       <table depends="$req_nonce$">
@@ -472,8 +487,9 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
       </table>
       <table>
         <search>
-          <query>| r7assetaction action=list | eval n="$req_nonce$$done_nonce$" | fields - n</query>
-          <refresh>60s</refresh>
+          <query>| r7assetaction action=list</query>
+          <refresh>30s</refresh>
+          <refreshType>delay</refreshType>
         </search>
         <option name="count">20</option>
         <option name="drilldown">row</option>
@@ -484,6 +500,92 @@ index=rapid7 sourcetype=rapid7:vm:asset earliest=-5h
           <colorPalette type="map">{"Open":#F8BE34,"Done":#53A051,"Cancelled":#708794}</colorPalette>
         </format>
       </table>
+    </panel>
+  </row>
+
+  <row depends="$sec_req$">
+    <panel>
+      <title>Delete or tag assets in Rapid7 (a second person approves; the app carries it out)</title>
+      <input type="dropdown" token="act_type">
+        <label>Action</label>
+        <choice value="delete">Delete from Rapid7</choice>
+        <choice value="tag">Add a Rapid7 tag</choice>
+        <default>delete</default>
+      </input>
+      <input type="multiselect" token="act_hosts" searchWhenChanged="true">
+        <label>Assets (not WORKING_ACTIVE in CMDB, or not in CMDB)</label>
+        <choice value="">(none)</choice>
+        <default></default>
+        <fieldForLabel>label</fieldForLabel>
+        <fieldForValue>asset_id</fieldForValue>
+        <search>
+          <query><![CDATA[
+`r7_latest(rapid7:vm:asset_site)` | dedup asset_id | `r7_cmdb_enrich`
+| where cmdb_status!="WORKING_ACTIVE"
+| eval label=coalesce(hostname, ip)." · ".ip." · ".cmdb_status." · last scan ".coalesce(substr(last_scan,1,10),"never")
+| sort 0 cmdb_status label | table asset_id label
+]]></query>
+          <earliest>-3d</earliest>
+          <latest>now</latest>
+        </search>
+        <delimiter>,</delimiter>
+      </input>
+      <input type="text" token="act_tag">
+        <label>Tag name (for "Add a Rapid7 tag")</label>
+        <default>Decommissioned - delete pending</default>
+      </input>
+      <input type="text" token="act_note">
+        <label>Reason</label>
+        <default>DECOMMISSION in CMDB</default>
+      </input>
+      <html>
+        <p style="margin:8px 0">
+          <button class="btn btn-primary" data-r7-set="act_nonce" data-r7-value="nonce" data-r7-require="act_hosts" data-r7-confirm="Request this Rapid7 change? Nothing happens until a second person approves it.">Request (needs approval)</button>
+          <span style="margin-left:12px;color:#a9b4bf">Needs the rapid7_cve_asset_admin role. Delete refuses assets that are WORKING_ACTIVE in the CMDB. The requester cannot approve their own request.</span>
+        </p>
+      </html>
+      <table depends="$act_nonce$">
+        <search>
+          <query>| r7assetaction action=$act_type$ hosts=$act_hosts|s$ tag=$act_tag|s$ note=$act_note|s$ request_id=$act_nonce|s$</query>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>Waiting for approval (click a request, then Approve or Reject)</title>
+      <table>
+        <search>
+          <query>| r7assetaction action=list | search status="Waiting for approval" OR status="Approved" OR status="In progress" | table id action assets hosts note status requested_by requested_at</query>
+          <refresh>30s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">row</option>
+        <drilldown>
+          <set token="appr_id">$row.id$</set>
+        </drilldown>
+      </table>
+      <html depends="$appr_id$">
+        <p style="margin:8px 0">Selected: <b>$appr_id$</b>
+          <button class="btn btn-primary" style="margin-left:8px" data-r7-set="appr_nonce" data-r7-value="nonce" data-r7-unset="rej_nonce" data-r7-confirm="Approve this request? The app deletes / tags the assets in Rapid7 within a minute.">Approve</button>
+          <button class="btn" data-r7-set="rej_nonce" data-r7-value="nonce" data-r7-unset="appr_nonce" data-r7-confirm="Reject this request?">Reject</button>
+        </p>
+      </html>
+      <table depends="$appr_nonce$">
+        <search>
+          <query>| r7assetaction action=approve id=$appr_id|s$ request_id=$appr_nonce|s$</query>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+      <table depends="$rej_nonce$">
+        <search>
+          <query>| r7assetaction action=reject id=$appr_id|s$ request_id=$rej_nonce|s$</query>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+      <html>
+        <p style="color:#a9b4bf">Approving needs the rapid7_cve_asset_admin role and must be a different person from the requester. The result per asset (done / failed) appears in the request list within about a minute.</p>
+      </html>
     </panel>
   </row>
 

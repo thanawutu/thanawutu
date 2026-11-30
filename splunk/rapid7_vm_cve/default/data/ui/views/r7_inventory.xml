@@ -1,63 +1,22 @@
 <form version="1.1" theme="dark" script="r7_actions.js">
   <label>Software &amp; OS inventory</label>
-  <description>Search by software, vendor, OS, version and hostname. This tab has no CVE data (search CVEs on CVE impact overview or CVE response). For a new CVE that Rapid7 has no check for yet: pick the software, OS or network device OS, enter the vulnerable versions from the announcement, and see each Active server's current version (latest VA result), scan freshness and version history. Versions compare segment by segment as numbers. Distro builds (RHEL, Ubuntu) are flagged "Check advisory" because fixes are often backported.</description>
-
-  <search id="latest_sw">
-    <query><![CDATA[
-`r7_latest(rapid7:vm:software)`
-| eval kind=if(type="Operating System","Operating System","Software")
-| fields asset_id hostname ip vendor product version type kind cpe last_scan
-]]></query>
-    <earliest>-3d</earliest>
-    <latest>now</latest>
-  </search>
+  <description>Every OS and software Rapid7 has detected on your assets. Search a software or OS name to find it and the assets that have it, with versions and scan freshness; search an asset name or IP to see its OS, all its software and all its services. Software and OS come from the existing InsightVM asset feed (else this app's collector); services from the collector's asset pages. For a new CVE Rapid7 has no check for yet, open More filters and enter the vulnerable versions.</description>
 
   <fieldset submitButton="false" autoRun="true">
-    <input type="dropdown" token="kind" searchWhenChanged="true">
-      <label>Category</label>
-      <choice value="Software">Software</choice>
-      <choice value="Operating System">OS (servers and network devices)</choice>
-      <default>Software</default>
+    <input type="text" token="inv_q" id="r7q" searchWhenChanged="true">
+      <label>Search software or OS, or an asset name / IP</label>
+      <default></default>
       <change>
-        <unset token="form.product"></unset>
-        <unset token="preview_nonce"></unset>
+        <unset token="asset"></unset>
+        <unset token="form.asset"></unset>
       </change>
     </input>
-    <input type="dropdown" token="product" searchWhenChanged="true">
-      <label>Product</label>
-      <fieldForLabel>label</fieldForLabel>
-      <fieldForValue>product</fieldForValue>
-      <search base="latest_sw">
-        <query>| search kind="$kind$" | where like(lower(product), lower("%$q_sw$%")) AND like(lower(coalesce(vendor,"")), lower("%$q_vendor$%")) | stats dc(asset_id) as devices dc(version) as versions first(vendor) as vendor by product | sort 0 - devices | eval label=product." (".vendor.") · ".devices." devices · ".versions." versions"</query>
-      </search>
-    </input>
-    <input type="text" token="ranges" searchWhenChanged="true">
-      <label>Vulnerable versions, e.g. &lt; 2.4.63 or 8.1 &lt; 8.1.34 ; 8.2 &lt; 8.2.29</label>
-      <default>&lt; 0</default>
-    </input>
-    <input type="text" token="announced" searchWhenChanged="true">
-      <label>Announced (YYYY-MM-DD)</label>
-      <default></default>
-    </input>
-    <input type="text" token="q_sw" searchWhenChanged="true">
-      <label>Software (narrows the product list)</label>
-      <default></default>
-    </input>
-    <input type="text" token="q_vendor" searchWhenChanged="true">
-      <label>Vendor / platform</label>
-      <default></default>
-    </input>
-    <input type="text" token="q_os" searchWhenChanged="true">
-      <label>OS</label>
-      <default></default>
-    </input>
-    <input type="text" token="q_ver" searchWhenChanged="true">
-      <label>Version</label>
-      <default></default>
-    </input>
-    <input type="text" token="q_host" searchWhenChanged="true">
-      <label>Hostname or IP</label>
-      <default></default>
+    <input type="dropdown" token="kind" searchWhenChanged="true">
+      <label>Category</label>
+      <choice value="*">All</choice>
+      <choice value="Software">Software</choice>
+      <choice value="Operating System">Operating system</choice>
+      <default>*</default>
     </input>
     <input type="dropdown" token="env" searchWhenChanged="true">
       <label>Environment</label>
@@ -66,17 +25,163 @@
       <choice value="Prod · DC">Prod · DC</choice>
       <choice value="Prod · DR">Prod · DR</choice>
       <choice value="Non-prod*">Non-prod (UAT + SIT + DEV)</choice>
+      <choice value="INFRA">INFRA</choice>
+      <choice value="UNKNOWN">UNKNOWN</choice>
       <default>*</default>
     </input>
+    <input type="text" token="ranges" searchWhenChanged="true" depends="$more$">
+      <label>Vulnerable versions, e.g. &lt; 2.4.63 or 8.1 &lt; 8.1.34 ; 8.2 &lt; 8.2.29</label>
+      <default></default>
+    </input>
+    <input type="text" token="announced" searchWhenChanged="true" depends="$more$">
+      <label>Announced (YYYY-MM-DD)</label>
+      <default></default>
+    </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_inventory">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
+
+  <!-- an asset name or IP in the search box opens that asset -->
+  <search>
+    <query><![CDATA[
+`r7_latest(rapid7:vm:asset_site)` | dedup asset_id
+| where len("$inv_q$")>=3 AND (like(lower(hostname), lower("%$inv_q$%")) OR like(ip, "%$inv_q$%"))
+| head 2 | table asset_id hostname
+]]></query>
+    <earliest>-3d</earliest>
+    <latest>now</latest>
+    <done>
+      <condition match="$job.resultCount$ == 1">
+        <set token="asset">$result.asset_id$</set>
+        <set token="asset_name">$result.hostname$</set>
+      </condition>
+    </done>
+  </search>
+
+  <row depends="$asset$">
+    <panel>
+      <title>Asset $asset_name$: OS and all software detected</title>
+      <table>
+        <search>
+          <query><![CDATA[
+`r7_latest(rapid7:vm:asset_site)` asset_id="$asset$" | head 1
+| `r7_cmdb_enrich`
+| table hostname ip os env_label appname site_name last_scan credentialed
+| rename last_scan as "last scan"
+]]></query>
+          <earliest>-3d</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+      <table>
+        <search>
+          <query><![CDATA[
+| inputlookup r7_software.csv | search asset_id="$asset$"
+| eval category=if(type="Operating System","Operating system","Software")
+| sort 0 category product
+| table product vendor category version type family source
+]]></query>
+        </search>
+        <option name="count">50</option>
+        <option name="drilldown">row</option>
+        <drilldown>
+          <set token="form.inv_q">$row.product$</set>
+          <set token="inv_q">$row.product$</set>
+          <set token="product">$row.product$</set>
+        </drilldown>
+      </table>
+      <html>
+        <p style="color:#a9b4bf">Click a software or OS to see every asset that has it.</p>
+      </html>
+    </panel>
+    <panel>
+      <title>Services seen by Rapid7 on $asset_name$</title>
+      <table>
+        <search>
+          <query><![CDATA[
+`r7_latest(rapid7:vm:service)` asset_id="$asset$"
+| eval key=lower(protocol)."/".port
+| join type=left key
+    [search `r7_latest(rapid7:vm:asset_vuln)` asset_id="$asset$" | `r7_avd_fields` | eval key=split(ports,",") | mvexpand key | where key!="" | stats dc(vuln_id) as vulnerabilities by key]
+| fillnull value=0 vulnerabilities
+| eval product=trim(coalesce(product,"")." ".coalesce(version,""))
+| sort 0 port
+| table name product port protocol vulnerabilities
+| rename name as service
+]]></query>
+          <earliest>-3d</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="count">50</option>
+        <option name="drilldown">none</option>
+      </table>
+      <html>
+        <p style="color:#a9b4bf">Service, product, port and protocol from the Rapid7 asset record (no extra API calls). Vulnerabilities per service count the findings Rapid7 saw on that port.</p>
+      </html>
+    </panel>
+  </row>
+
+  <search id="products">
+    <query><![CDATA[
+| inputlookup r7_software.csv
+| eval kind=if(type="Operating System","Operating System","Software")
+| search kind="$kind$"
+| where like(lower(product." ".coalesce(vendor,"")), lower("%$inv_q$%"))
+| stats dc(asset_id) as assets dc(version) as versions first(vendor) as vendor first(kind) as category by product
+| sort 0 - assets
+]]></query>
+  </search>
 
   <row>
     <panel>
+      <title>All software and OS in Rapid7 (click one for its versions and assets)</title>
+      <table>
+        <search base="products">
+          <query>| table product vendor category assets versions</query>
+        </search>
+        <option name="count">15</option>
+        <option name="drilldown">row</option>
+        <drilldown>
+          <set token="product">$row.product$</set>
+          <unset token="preview_nonce"></unset>
+        </drilldown>
+      </table>
+    </panel>
+    <panel depends="$product$">
       <title>Versions of $product$</title>
       <table>
-        <search base="latest_sw">
-          <query>| search kind="$kind$" product="$product$" | stats dc(asset_id) as devices first(vendor) as vendor by version | r7vercheck ranges="$ranges$" | sort 0 - in_range - devices | table version devices range_status vendor</query>
+        <search>
+          <query><![CDATA[
+| inputlookup r7_software.csv | search product="$product$"
+| stats dc(asset_id) as assets first(vendor) as vendor by version
+| r7vercheck ranges="$ranges$"
+| table version assets range_status vendor
+| sort 0 - assets
+]]></query>
         </search>
+        <option name="count">15</option>
         <option name="drilldown">none</option>
         <format type="color" field="range_status">
           <colorPalette type="map">{"In range":#DC4E41,"Check advisory":#F8BE34,"Not in range":#53A051,"Unknown":#708794}</colorPalette>
@@ -85,38 +190,39 @@
     </panel>
   </row>
 
-  <row>
-    <panel>
-      <title>Devices with $product$ (Active in CMDB)</title>
-      <table>
-        <search>
-          <query><![CDATA[
-`r7_latest(rapid7:vm:software)` product="$product$"
-| stats first(version) as version first(vendor) as vendor first(cpe) as cpe by asset_id
+  <search id="assets_with" depends="$product$">
+    <query><![CDATA[
+| inputlookup r7_software.csv | search product="$product$"
+| stats first(version) as version first(vendor) as vendor by asset_id
 | join type=left asset_id [search `r7_latest(rapid7:vm:asset_site)` | dedup asset_id | fields asset_id hostname ip os last_scan site_name]
 | `r7_cmdb_enrich`
 | where cmdb_status="WORKING_ACTIVE" OR cmdb_status="NOT_IN_CMDB"
 | search env_label="$env$"
-| where (like(lower(hostname), lower("%$q_host$%")) OR like(ip, "%$q_host$%")) AND like(lower(coalesce(os,"")), lower("%$q_os$%")) AND like(lower(coalesce(version,"")), lower("%$q_ver$%"))
+]]></query>
+    <earliest>-3d</earliest>
+    <latest>now</latest>
+  </search>
+
+  <row depends="$product$">
+    <panel>
+      <title>Assets with $product$ (Active in CMDB; click an asset for all its software and services)</title>
+      <table>
+        <search base="assets_with">
+          <query><![CDATA[
 | r7vercheck ranges="$ranges$"
 | eval ls=strptime(replace(last_scan,"Z",""),"%Y-%m-%dT%H:%M:%S"), an=if("$announced$"="", now(), strptime("$announced$","%Y-%m-%d"))
 | eval days_before=round((an-ls)/86400,0), freshness=case(isnull(ls),"None", days_before<=0,"Fresh", days_before<=7,"OK", true(),"Stale: rescan")
-| join type=left asset_id
-    [search `r7_index` sourcetype="rapid7:vm:software" product="$product$" earliest=-90d
-     | stats min(_time) as first_seen by asset_id version
-     | sort 0 asset_id first_seen
-     | eval h=version." (".strftime(first_seen,"%F").")"
-     | stats list(h) as history by asset_id
-     | eval history=mvjoin(history," → ")]
 | eval appname=mvjoin(appname,", ")
-| table hostname ip os env_label appname device_category version vendor range_status last_scan days_before freshness history site_name asset_id
+| table hostname ip os env_label appname device_category version vendor range_status last_scan days_before freshness site_name asset_id
 | sort 0 - in_range env_label hostname
 ]]></query>
-          <earliest>-90d</earliest>
-          <latest>now</latest>
         </search>
         <option name="count">25</option>
-        <option name="drilldown">none</option>
+        <option name="drilldown">row</option>
+        <drilldown>
+          <set token="asset">$row.asset_id$</set>
+          <set token="asset_name">$row.hostname$</set>
+        </drilldown>
         <format type="color" field="range_status">
           <colorPalette type="map">{"In range":#DC4E41,"Check advisory":#F8BE34,"Not in range":#53A051}</colorPalette>
         </format>
@@ -127,19 +233,30 @@
     </panel>
   </row>
 
-  <row>
+  <row depends="$product$">
     <panel>
-      <title>Rescan devices to refresh their version</title>
+      <title>Rescan assets with $product$ to refresh their version</title>
       <input type="multiselect" token="hosts" searchWhenChanged="true">
         <label>Devices</label>
         <choice value="">(none)</choice>
         <default></default>
         <fieldForLabel>label</fieldForLabel>
         <fieldForValue>asset_id</fieldForValue>
-        <search base="latest_sw">
-          <query>| search kind="$kind$" product="$product$" | stats first(version) as version first(hostname) as hostname by asset_id | eval label=hostname." · ".version</query>
+        <search base="assets_with">
+          <query>| stats first(version) as version first(hostname) as hostname by asset_id | eval label=hostname." · ".version</query>
         </search>
         <delimiter>,</delimiter>
+      </input>
+      <input type="dropdown" token="engine" searchWhenChanged="true">
+        <label>Scan engine (least busy first, limit per engine applies)</label>
+        <fieldForLabel>label</fieldForLabel>
+        <fieldForValue>value</fieldForValue>
+        <search>
+          <query>| r7engines choices=true [| makeresults | eval need=if(len(trim("$hosts$"))=0, 0, len("$hosts$")-len(replace("$hosts$", ",", ""))+1) | return need] | sort 0 order | table value label</query>
+          <refresh>60s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <default>auto</default>
       </input>
       <html>
         <p style="margin:8px 0">
@@ -157,7 +274,7 @@
       <table>
         <search>
           <query><![CDATA[
-| r7rescan software=$product|s$ ranges=$ranges|s$ announced=$announced|s$ hosts=$hosts|s$ only_hosts=true scope=all dryrun=true detail=true
+| r7rescan software=$product|s$ ranges=$ranges|s$ announced=$announced|s$ hosts=$hosts|s$ only_hosts=true scope=all engine=$engine|s$ dryrun=true detail=true
 ]]></query>
         </search>
         <option name="drilldown">none</option>
@@ -171,7 +288,7 @@
       <table>
         <search>
           <query><![CDATA[
-| r7rescan software=$product|s$ ranges=$ranges|s$ announced=$announced|s$ hosts=$hosts|s$ only_hosts=true scope=all dryrun=false request_id=$launch_nonce|s$ launched_from="Inventory" reason=$product|s$
+| r7rescan software=$product|s$ ranges=$ranges|s$ announced=$announced|s$ hosts=$hosts|s$ only_hosts=true scope=all engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="Inventory" reason=$product|s$
 ]]></query>
           <done>
             <condition match="$job.resultCount$ &gt; 0">

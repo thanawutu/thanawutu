@@ -39,8 +39,9 @@ class R7ScanStatus(GeneratingCommand):
         elif view == "scans":
             for g in j.get("groups") or []:
                 yield {"job_id": j["job_id"], "job_status": j["status"], "rapid7_site": g.get("site_name"),
-                       "scan_id": g.get("scan_id"), "scan_status": g.get("scan_status") or "waiting for poller",
-                       "servers": len(g.get("hosts") or []), "engine": g.get("engine", ""),
+                       "scan_id": g.get("scan_id"), "scan_status": ("queued: waiting for a free engine" if g.get("scan_status") == "queued"
+                                                                   else g.get("scan_status") or "waiting for poller"),
+                       "servers": len(g.get("hosts") or []), "engine": g.get("engine") or g.get("engine_id") or j.get("engine", ""),
                        "started": g.get("started", ""), "error": g.get("error") or j.get("error") or ""}
         else:
             for r in j.get("results") or []:

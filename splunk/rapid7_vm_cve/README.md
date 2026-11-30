@@ -1,4 +1,4 @@
-# Rapid7 VM CVE Response (Splunk app 1.1.12)
+# Rapid7 VM CVE Response (Splunk app 1.2.0)
 
 CVE impact, software and OS inventory, rescans launched from Splunk with
 before/after results, saved CVEs and CMDB changes, for Rapid7 InsightVM.
@@ -6,6 +6,36 @@ before/after results, saved CVEs and CMDB changes, for Rapid7 InsightVM.
 It is a companion to your existing Rapid7 collector app (v1.0, sites / assets /
 scans). It does not change or replace it, and it reads the same `index=rapid7`
 and the CMDB lookups used by the "CMDB and Rapid7 Asset Mapping" dashboard.
+
+## What's new in 1.2.0
+
+Pages (renamed, one search box per page, "More filters" for the rest, Clear resets the page):
+- **New release CVE** (was CVE impact overview): software coverage removed; Severity, CVSS, published and added
+  next to the title.
+- **All CVEs** (was CVE response): every CVE Rapid7 has a check for, any year (lookup r7_all_cves.csv, hourly).
+  Section 2 follows the selected CVE's software or OS. "Rapid7 fix" shows Rapid7's solution for all servers and for
+  the servers picked. Rescans choose a scan engine.
+- **Vulnerability by Assets** (was Impacted assets): first found, days open and ports per open CVE.
+- **Software & OS inventory**: every OS and software; search an asset name or IP for its OS, all software and all
+  services (with vulnerabilities per service).
+- **Scan jobs**: "Scan engines now" panel: each engine's load against the limit (every scan running in Rapid7 counts).
+- **Asset management**: delete or tag assets in Rapid7 with a second approver.
+
+Data and actions (all from the search head, no new Rapid7 calls on the forwarder):
+- **Full check catalog** (`| r7catalog`, scheduled "Rapid7 CVE - vuln catalog" every 15 min): all Rapid7 checks in
+  the KV store, loaded in resumable chunks, then synced daily. Not indexed (no license), not dropped by retention.
+  Tested with 595,665 checks.
+- **CVE safety net**: server findings are also matched by the CVE in the Rapid7 check ID, with a warning when the
+  catalog lacks the check (so a missing check can no longer give "no affected servers").
+- **Software** from the existing InsightVM asset feed (`rapid7:insightvm:asset`), else this app's collector
+  (lookup r7_software.csv, hourly). **Services** from the collector's asset pages (`rapid7:vm:service`, no extra calls).
+- **Findings detail**: first-found date and ports per finding (about 1.8 x the size of the old findings events;
+  set findings_detail = false to keep the old format).
+- **Scan engines**: least busy first; at most max_assets_per_engine (5) assets per engine at once; "auto" splits a
+  large rescan over the least busy engines and queues the rest; full or offline engines are not offered.
+- **Delete / tag in Rapid7**: requested by one person, approved by another (role rapid7_cve_asset_admin), carried
+  out by the poller; delete refuses assets that are WORKING_ACTIVE in the CMDB.
+- Scheduled searches do nothing on a forwarder (no need to disable them there).
 
 ## What's new in 1.1.12
 
@@ -143,7 +173,7 @@ re-runs a launch.
 
 ### 1. Heavy forwarder (SIEMFWDPR01): collectors
 
-1. Apps → Manage apps → Install app from file → `rapid7_vm_cve-1.1.12.tgz`.
+1. Apps → Manage apps → Install app from file → `rapid7_vm_cve-1.2.0.tgz`.
 2. Create `$SPLUNK_HOME/etc/apps/rapid7_vm_cve/local/rapid7_cve.conf`:
    ```
    [settings]
@@ -246,10 +276,12 @@ Environment labels come from the macro `r7_env_label`: Prod · DC = `cmdb_class`
 PROD, Prod · DR = DR, Non-prod · UAT / SIT / DEV = NONPROD split by `cmdb_env`.
 Edit the macro if your `cmdb_env` values differ.
 
-## Known limits in 1.1.12
+## Known limits in 1.2.0
 
-- Delete / tag in Rapid7 (with a second approver), Rapid7's fix per server, first-found dates and the full
-  check catalog come in 1.2.0.
+- The first full catalog load takes several 15-minute runs (about 1,200 API pages of 500 checks); All CVEs and
+  CVE lookups are complete once "| r7catalog mode=status" says the full load finished.
+- Simple XML drop-downs cannot grey out a choice: full or offline engines are left out of the engine list.
+- The All CVEs table shows the newest 50,000 matches; the search box finds any older CVE.
 - Version history and software data start when the software collector is
   enabled (the Rapid7 API only returns current software).
 - The vulnerability content collector reads 30 days on its first run. Older

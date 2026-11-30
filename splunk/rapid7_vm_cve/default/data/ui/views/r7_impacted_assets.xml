@@ -1,14 +1,10 @@
 <form version="1.1" theme="dark" script="r7_actions.js">
-  <label>Impacted assets</label>
+  <label>Vulnerability by Assets</label>
   <description>Server by server: which CVEs are still open (Rapid7 still finds them), how many are Critical / Severe / new, when the server was last scanned, and what was fixed recently. Click a server for its open CVEs. Active servers only (INACTIVE / DECOMMISSION hidden). Refreshed hourly by "Rapid7 CVE - asset summary" from the daily findings collector.</description>
 
   <fieldset submitButton="false" autoRun="true">
-    <input type="text" token="f_host" searchWhenChanged="true">
-      <label>Hostname or IP</label>
-      <default></default>
-    </input>
-    <input type="text" token="f_app" searchWhenChanged="true">
-      <label>Application</label>
+    <input type="text" token="f_q" id="r7q" searchWhenChanged="true">
+      <label>Search host, IP, application or OS</label>
       <default></default>
     </input>
     <input type="dropdown" token="f_env" searchWhenChanged="true">
@@ -22,11 +18,17 @@
       <choice value="UNKNOWN">UNKNOWN</choice>
       <default>*</default>
     </input>
-    <input type="text" token="f_os" searchWhenChanged="true">
-      <label>OS</label>
-      <default></default>
+    <input type="dropdown" token="f_sev" searchWhenChanged="true">
+      <label>Has open</label>
+      <choice value="open&gt;0">Any open CVE</choice>
+      <choice value="critical&gt;0">Critical</choice>
+      <choice value="severe&gt;0">Severe</choice>
+      <choice value="cvss9&gt;0">CVSS 9.0+</choice>
+      <choice value="cvss7&gt;0">CVSS 7.0+</choice>
+      <choice value="new_30d&gt;0">New CVE (published in the last 30 d)</choice>
+      <default>open&gt;0</default>
     </input>
-    <input type="text" token="f_cve" searchWhenChanged="true">
+    <input type="text" token="f_cve" searchWhenChanged="true" depends="$more$">
       <label>CVE ID</label>
       <default></default>
       <change>
@@ -38,7 +40,7 @@
         </condition>
       </change>
     </input>
-    <input type="text" token="f_sw" searchWhenChanged="true">
+    <input type="text" token="f_sw" searchWhenChanged="true" depends="$more$">
       <label>Software</label>
       <default></default>
       <change>
@@ -46,21 +48,34 @@
           <set token="sw_join"> </set>
         </condition>
         <condition>
-          <set token="sw_join">| join type=inner asset_id [search `r7_latest(rapid7:vm:software)` product="*$value$*" | stats count by asset_id | fields asset_id]</set>
+          <set token="sw_join">| join type=inner asset_id [| inputlookup r7_software.csv | search product="*$value$*" | stats count by asset_id | fields asset_id]</set>
         </condition>
       </change>
     </input>
-    <input type="dropdown" token="f_sev" searchWhenChanged="true">
-      <label>Has open</label>
-      <choice value="open&gt;0">Any open CVE</choice>
-      <choice value="critical&gt;0">Critical</choice>
-      <choice value="severe&gt;0">Severe</choice>
-      <choice value="cvss9&gt;0">CVSS 9.0+</choice>
-      <choice value="cvss7&gt;0">CVSS 7.0+</choice>
-      <choice value="new_30d&gt;0">New CVE (published in the last 30 d)</choice>
-      <default>open&gt;0</default>
-    </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_impacted_assets">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
 
   <init>
     <set token="cve_join"> </set>
@@ -72,7 +87,7 @@
 | inputlookup r7_asset_summary.csv
 | search cmdb_status="WORKING_ACTIVE" env_label="$f_env$"
 | where $f_sev$
-| where (like(lower(hostname), lower("%$f_host$%")) OR like(ip, "%$f_host$%")) AND like(lower(coalesce(appname,"")), lower("%$f_app$%")) AND like(lower(coalesce(os,"")), lower("%$f_os$%"))
+| where like(lower(hostname." ".ip." ".coalesce(appname,"")." ".coalesce(os,"")), lower("%$f_q$%"))
 $cve_join$
 $sw_join$
 | join type=left asset_id
@@ -133,7 +148,7 @@ $sw_join$
       <title>Servers with open CVEs (click a server for its open CVEs)</title>
       <table>
         <search base="assets">
-          <query>| table hostname ip env_label appname os open critical severe moderate new_30d cvss9 last_scan days_since_scan scan_data fixed_30d asset_id | rename new_30d as "new (30 d)" cvss9 as "CVSS 9+" fixed_30d as "fixed (30 d)"</query>
+          <query>| table hostname ip env_label appname os open critical severe moderate new_30d cvss9 last_scan days_since_scan scan_data fixed_30d asset_id | rename new_30d as "new (30 d)" cvss9 as "CVSS 9+" fixed_30d as "fixed (30 d)" last_scan as "last scan (incl. rescans)"</query>
         </search>
         <option name="count">20</option>
         <option name="drilldown">row</option>
@@ -162,6 +177,17 @@ $sw_join$
         </search>
         <delimiter>,</delimiter>
       </input>
+      <input type="dropdown" token="engine" searchWhenChanged="true">
+        <label>Scan engine (least busy first, limit per engine applies)</label>
+        <fieldForLabel>label</fieldForLabel>
+        <fieldForValue>value</fieldForValue>
+        <search>
+          <query>| r7engines choices=true [| makeresults | eval need=if(len(trim("$r_hosts$"))=0, 0, len("$r_hosts$")-len(replace("$r_hosts$", ",", ""))+1) | return need] | sort 0 order | table value label</query>
+          <refresh>60s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <default>auto</default>
+      </input>
       <html>
         <p style="margin:8px 0">
           <button class="btn" data-r7-set="preview_nonce" data-r7-value="nonce" data-r7-require="r_hosts">Preview (dry run)</button>
@@ -177,7 +203,7 @@ $sw_join$
       <title>Preview: nothing has been launched</title>
       <table>
         <search>
-          <query>| r7rescan hosts=$r_hosts|s$ only_hosts=true dryrun=true detail=true</query>
+          <query>| r7rescan hosts=$r_hosts|s$ only_hosts=true engine=$engine|s$ dryrun=true detail=true</query>
         </search>
         <option name="drilldown">none</option>
       </table>
@@ -189,7 +215,7 @@ $sw_join$
       <title>Rescan request</title>
       <table>
         <search>
-          <query>| r7rescan hosts=$r_hosts|s$ only_hosts=true dryrun=false request_id=$launch_nonce|s$ launched_from="Impacted assets" reason="Verify fixes"</query>
+          <query>| r7rescan hosts=$r_hosts|s$ only_hosts=true engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="Vulnerability by Assets" reason="Verify fixes"</query>
           <done>
             <condition match="$job.resultCount$ &gt; 0">
               <set token="job_id">$result.job_id$</set>
@@ -249,12 +275,8 @@ $sw_join$
   <row depends="$asset$">
     <panel>
       <title>Open CVEs on $asset_name$ (not fixed)</title>
-      <input type="text" token="d_cve" searchWhenChanged="true">
-        <label>CVE ID</label>
-        <default></default>
-      </input>
-      <input type="text" token="d_sw" searchWhenChanged="true">
-        <label>Software</label>
+      <input type="text" token="d_q" searchWhenChanged="true">
+        <label>Search CVE, title or software</label>
         <default></default>
       </input>
       <input type="dropdown" token="d_sev" searchWhenChanged="true">
@@ -276,23 +298,25 @@ $sw_join$
         <search>
           <query><![CDATA[
 `r7_latest(rapid7:vm:asset_vuln)` asset_id="$asset$"
-| `r7_av_fields`
-| stats count by vuln_ids
+| `r7_avd_fields`
+| stats min(since) as first_found values(ports) as ports by vuln_id
+| rename vuln_id as vuln_ids
 | lookup r7_vuln_catalog_lookup vuln_id AS vuln_ids OUTPUT title component severity cvss_v3 published added cve_count cves_str
 | eval cve=if(tonumber(cve_count)>20, "ROLLUP (".cve_count." CVEs)", replace(cves_str,"\|",", "))
 | search severity="$d_sev$"
-| where like(lower(coalesce(cve,"")), lower("%$d_cve$%")) AND like(lower(coalesce(component,"")), lower("%$d_sw$%")) AND coalesce(tonumber(cvss_v3),0)>=$d_cvss$
+| where like(lower(coalesce(cve,"")." ".coalesce(title,"")." ".coalesce(component,"")), lower("%$d_q$%")) AND coalesce(tonumber(cvss_v3),0)>=$d_cvss$
 | eval published=substr(published,1,10), added=substr(added,1,10)
 | eval software=component, cve_link=if(like(cve,"ROLLUP%"), "", mvindex(split(cves_str,"|"),0))
 | eval sw_link=if(match(coalesce(software,""), "^[A-Za-z]+-\d{4}[-:]\d+"), "", software)
-| table cve title software severity cvss_v3 published added vuln_ids cve_link sw_link
+| eval days_open=if(first_found!="", round((now()-strptime(first_found,"%Y-%m-%d"))/86400,0), null()), ports=mvjoin(ports, ", ")
+| table cve title software severity cvss_v3 first_found days_open ports published added vuln_ids cve_link sw_link
 | rename vuln_ids as rapid7_check
 | sort 0 - cvss_v3
 ]]></query>
           <earliest>-3d</earliest>
           <latest>now</latest>
         </search>
-        <fields>["cve","title","software","severity","cvss_v3","published","added","rapid7_check"]</fields>
+        <fields>["cve","title","software","severity","cvss_v3","first_found","days_open","ports","published","added","rapid7_check"]</fields>
         <option name="count">25</option>
         <option name="drilldown">row</option>
         <drilldown>
@@ -303,7 +327,7 @@ $sw_join$
         </format>
       </table>
       <html>
-        <p style="color:#a9b4bf">First-found date, days open and Rapid7's fix for this server are added in 1.2.0. A CVE leaves this list only when a scan that logged in no longer finds it.</p>
+        <p style="color:#a9b4bf">First found and the ports come from Rapid7's finding for this server (findings collector). Rapid7's fix: click the CVE and see "Rapid7 fix" on All CVEs. A CVE leaves this list only when a scan that logged in no longer finds it.</p>
       </html>
     </panel>
   </row>

@@ -69,14 +69,17 @@ def _asset_index(client):
 class SoftwareCollector(_Base):
     KIND = "software"
     TITLE = "Rapid7 software inventory"
-    DESCRIPTION = "Daily: installed software and OS per asset (/assets/{id}/software)."
+    DESCRIPTION = ("Daily: asset, site, OS and services per asset (from the site asset pages, no extra calls); "
+                   "installed software per asset (/assets/{id}/software) unless collect_software = false.")
 
     def collect(self, client, settings, ew, index, run_id, checkpoint_dir, name):
         assets = _asset_index(client)
         n = 0
         threads = max(1, int(settings.get("threads") or 4))
+        want_sw = L.truthy(settings.get("collect_software", "true"))
+        fetch = client.asset_software if want_sw else (lambda aid: None)
         with ThreadPoolExecutor(max_workers=threads) as pool:
-            futures = dict((pool.submit(client.asset_software, aid), aid) for aid in assets)
+            futures = dict((pool.submit(fetch, aid), aid) for aid in assets)
             for f in as_completed(futures):
                 aid = futures[f]
                 rec = assets[aid]
@@ -97,8 +100,17 @@ class SoftwareCollector(_Base):
                     site_id=rec["sites"][0][0] if rec["sites"] else "",
                     site_name=rec["sites"][0][1] if rec["sites"] else "",
                     site_ids=[s[0] for s in rec["sites"]], site_names="; ".join(s[1] for s in rec["sites"]),
-                    software_count=len(sw), credentialed=bool(sw), risk_score=a.get("riskScore")))
+                    software_count=len(sw) if sw is not None else "",
+                    credentialed=bool(sw) if sw is not None else "", risk_score=a.get("riskScore")))
                 n += 1
+                # services come with the asset resource of the site asset pages: no extra API call
+                for svc in a.get("services") or []:
+                    self.write(ew, index, "rapid7:vm:service", dict(
+                        base, port=svc.get("port"), protocol=str(svc.get("protocol") or "").lower(),
+                        name=svc.get("name") or "", product=svc.get("product") or "", vendor=svc.get("vendor") or "",
+                        version=svc.get("version") or "", family=svc.get("family") or ""))
+                    n += 1
+                sw = sw or []
                 if fp.get("product") or fp.get("family"):
                     self.write(ew, index, "rapid7:vm:software", dict(
                         base, vendor=fp.get("vendor") or "", product=fp.get("product") or fp.get("family") or "",
@@ -177,18 +189,30 @@ class AssetVulnCollector(_Base):
         n = 0
         threads = max(1, int(settings.get("threads") or 4))
         with ThreadPoolExecutor(max_workers=threads) as pool:
-            futures = dict((pool.submit(client.asset_vuln_ids, aid), aid) for aid in assets)
+            detail = L.truthy(settings.get("findings_detail", "true"))
+            futures = dict((pool.submit(client.asset_findings if detail else client.asset_vuln_ids, aid), aid)
+                           for aid in assets)
             for f in as_completed(futures):
                 aid = futures[f]
                 a = assets[aid]["asset"]
                 try:
-                    ids = f.result()
+                    found = f.result()
                 except Exception as e:
                     ew.log("WARN", "findings for asset %s failed: %s" % (aid, e))
                     continue
-                self.write(ew, index, "rapid7:vm:asset_vuln", {
-                    "asset_id": aid, "hostname": L.asset_hostname(a), "ip": a.get("ip") or "",
-                    "last_scan": L.iso(L.asset_last_scan(a)), "vuln_ids": sorted(ids), "vuln_count": len(ids),
-                    "run_id": run_id})
+                if detail:
+                    found = sorted(found, key=lambda x: x["id"])
+                    ids = [x["id"] for x in found]
+                else:
+                    ids = sorted(found)
+                ev = {"asset_id": aid, "hostname": L.asset_hostname(a), "ip": a.get("ip") or "",
+                      "last_scan": L.iso(L.asset_last_scan(a)), "vuln_count": len(ids), "run_id": run_id,
+                      "vuln_ids": ids}
+                if detail:
+                    # aligned with vuln_ids: first-found date and the ports each finding was seen on
+                    # "-" rather than "" so Splunk keeps the three lists aligned (it drops empty strings)
+                    ev["since"] = [x["since"] or "-" for x in found]
+                    ev["ports"] = [",".join(x["ports"]) or "-" for x in found]
+                self.write(ew, index, "rapid7:vm:asset_vuln", ev, sort_keys=False)
                 n += 1
         return n

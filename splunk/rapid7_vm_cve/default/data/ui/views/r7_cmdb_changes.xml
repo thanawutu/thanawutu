@@ -1,4 +1,4 @@
-<form version="1.1" theme="dark">
+<form version="1.1" theme="dark" script="r7_actions.js">
   <label>CMDB changes</label>
   <description>Search by hostname, OS and detected date (this tab has no CVE data). Servers whose CMDB status, environment or device category changed. Built hourly by comparing cmdb_assets.csv with the previous snapshot (scheduled searches "Rapid7 CVE - CMDB change tracker" and "CMDB snapshot"). Mapping, mismatches and coverage are on the Asset management tab. INACTIVE and DECOMMISSION servers are hidden from the other pages of this app and never rescanned.</description>
 
@@ -25,19 +25,15 @@
       <choice value="-90d">Last 90 days</choice>
       <default>-30d</default>
     </input>
-    <input type="text" token="c_host" searchWhenChanged="true">
-      <label>Hostname</label>
+    <input type="text" token="c_q" id="r7q" searchWhenChanged="true">
+      <label>Search hostname or OS</label>
       <default></default>
     </input>
-    <input type="text" token="c_os" searchWhenChanged="true">
-      <label>OS</label>
-      <default></default>
-    </input>
-    <input type="text" token="c_from" searchWhenChanged="true">
+    <input type="text" token="c_from" searchWhenChanged="true" depends="$more$">
       <label>Detected from (YYYY-MM-DD)</label>
       <default></default>
     </input>
-    <input type="dropdown" token="change" searchWhenChanged="true">
+    <input type="dropdown" token="change" searchWhenChanged="true" depends="$more$">
       <label>Change</label>
       <choice value="*">All</choice>
       <choice value="Environment changed">Environment changed</choice>
@@ -48,6 +44,29 @@
       <default>*</default>
     </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_cmdb_changes">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
 
   <row>
     <panel>
@@ -91,7 +110,7 @@
       <table>
         <title>Change list</title>
         <search base="changes">
-          <query>| search change="$change$" | where like(lower(host), lower("%$c_host$%")) AND ("$c_from$"="" OR substr(detected,1,10)&gt;="$c_from$") | join type=left host [search `r7_latest(rapid7:vm:asset_site)` earliest=-3d | dedup asset_id | eval host=upper(replace(hostname,"\..*$$","")) | stats first(os) as os by host] | where like(lower(coalesce(os,"")), lower("%$c_os$%")) | table detected host os change field from to status_now env_label category_now | sort 0 - detected</query>
+          <query>| search change="$change$" | where ("$c_from$"="" OR substr(detected,1,10)&gt;="$c_from$") | join type=left host [search `r7_latest(rapid7:vm:asset_site)` earliest=-3d | dedup asset_id | eval host=upper(replace(hostname,"\..*$$","")) | stats first(os) as os by host] | where like(lower(host." ".coalesce(os,"")), lower("%$c_q$%")) | table detected host os change field from to status_now env_label category_now | sort 0 - detected</query>
         </search>
         <option name="count">25</option>
         <option name="drilldown">none</option>

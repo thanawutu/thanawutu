@@ -3,23 +3,11 @@
   <description>A watchlist of CVEs you are tracking, saved with their announcement date and vulnerable version ranges. Re-run the query or rescan a group of servers (by environment and application) at any time, from here or with the Splunk search commands shown at the bottom.</description>
 
   <fieldset submitButton="false" autoRun="true">
-    <input type="text" token="w_cve" searchWhenChanged="true">
-      <label>CVE ID</label>
+    <input type="text" token="w_q" id="r7q" searchWhenChanged="true">
+      <label>Search CVE, software, vendor or OS</label>
       <default></default>
     </input>
-    <input type="text" token="w_sw" searchWhenChanged="true">
-      <label>Software</label>
-      <default></default>
-    </input>
-    <input type="text" token="w_plat" searchWhenChanged="true">
-      <label>Vendor / platform</label>
-      <default></default>
-    </input>
-    <input type="text" token="w_os" searchWhenChanged="true">
-      <label>OS (affected servers)</label>
-      <default></default>
-    </input>
-    <input type="dropdown" token="w_cvss" searchWhenChanged="true">
+    <input type="dropdown" token="w_cvss" searchWhenChanged="true" depends="$more$">
       <label>CVSS v3</label>
       <choice value="0">Any</choice>
       <choice value="4">4.0+</choice>
@@ -27,11 +15,11 @@
       <choice value="9">9.0+</choice>
       <default>0</default>
     </input>
-    <input type="text" token="w_pub" searchWhenChanged="true">
+    <input type="text" token="w_pub" searchWhenChanged="true" depends="$more$">
       <label>Published from (YYYY-MM-DD)</label>
       <default></default>
     </input>
-    <input type="text" token="w_add" searchWhenChanged="true">
+    <input type="text" token="w_add" searchWhenChanged="true" depends="$more$">
       <label>Added to Rapid7 from (YYYY-MM-DD)</label>
       <default></default>
     </input>
@@ -42,13 +30,36 @@
       <default>false</default>
     </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_saved_cves">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
 
   <row>
     <panel>
       <title>Watchlist (click a CVE to rescan by group)</title>
       <table>
         <search>
-          <query>| r7cvewatch action=list with_counts=true include_closed=$closed$ | where like(lower(cve), lower("%$w_cve$%")) AND like(lower(coalesce(software,"")), lower("%$w_sw$%")) AND like(lower(coalesce(platform,"")), lower("%$w_plat$%")) AND like(lower(coalesce(os_list,"")), lower("%$w_os$%")) AND coalesce(tonumber(cvss_v3),0)&gt;=$w_cvss$ AND ("$w_pub$"="" OR published&gt;="$w_pub$") AND ("$w_add$"="" OR added&gt;="$w_add$") | table cve software ranges platform severity cvss_v3 published added announced rapid7_check affected_now prod_dc prod_dr non_prod confirmed_affected unknown fixed_since_saved os_list status saved_by saved_at | rename platform as "vendor / platform" prod_dc as "Prod · DC" prod_dr as "Prod · DR" non_prod as "Non-prod" os_list as "affected servers' OS"</query>
+          <query>| r7cvewatch action=list with_counts=true include_closed=$closed$ | where like(lower(cve." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$w_q$%")) AND coalesce(tonumber(cvss_v3),0)&gt;=$w_cvss$ AND ("$w_pub$"="" OR published&gt;="$w_pub$") AND ("$w_add$"="" OR added&gt;="$w_add$") | table cve software ranges platform severity cvss_v3 published added announced rapid7_check affected_now prod_dc prod_dr non_prod confirmed_affected unknown fixed_since_saved os_list status saved_by saved_at | rename platform as "vendor / platform" prod_dc as "Prod · DC" prod_dr as "Prod · DR" non_prod as "Non-prod" os_list as "affected servers' OS"</query>
         </search>
         <option name="drilldown">row</option>
         <drilldown>
@@ -123,6 +134,17 @@
         <choice value="all">All servers with the software</choice>
         <default>affected</default>
       </input>
+      <input type="dropdown" token="engine" searchWhenChanged="true">
+        <label>Scan engine (least busy first, limit per engine applies)</label>
+        <fieldForLabel>label</fieldForLabel>
+        <fieldForValue>value</fieldForValue>
+        <search>
+          <query>| r7engines choices=true [| makeresults | eval need=0 | return need] | sort 0 order | table value label</query>
+          <refresh>60s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <default>auto</default>
+      </input>
       <table>
         <title>Servers in this group</title>
         <search>
@@ -144,7 +166,7 @@
       <title>Preview: nothing has been launched</title>
       <table>
         <search>
-          <query>| r7rescan cve=$cve|s$ env=$env|s$ app=$app|s$ scope=$scope$ dryrun=true</query>
+          <query>| r7rescan cve=$cve|s$ env=$env|s$ app=$app|s$ scope=$scope$ engine=$engine|s$ dryrun=true</query>
         </search>
         <option name="drilldown">none</option>
       </table>
@@ -156,7 +178,7 @@
       <title>Rescan request</title>
       <table>
         <search>
-          <query>| r7rescan cve=$cve|s$ env=$env|s$ app=$app|s$ scope=$scope$ dryrun=false request_id=$launch_nonce|s$ launched_from="Saved CVEs"</query>
+          <query>| r7rescan cve=$cve|s$ env=$env|s$ app=$app|s$ scope=$scope$ engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="Saved CVEs"</query>
           <done>
             <condition match="$job.resultCount$ &gt; 0">
               <set token="job_id">$result.job_id$</set>

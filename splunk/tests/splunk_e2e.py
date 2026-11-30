@@ -46,7 +46,12 @@ def run(spl, earliest="-24h", latest="now", label=""):
         info = call("GET", "/servicesNS/%s/%s/search/jobs/%s?output_mode=json" % (USER, APP, sid))["entry"][0]["content"]
         res = call("GET", "/servicesNS/%s/%s/search/jobs/%s/results?output_mode=json&count=0" % (USER, APP, sid))
     except Exception as e:
-        return {"label": label, "error": ["HTTP: %s" % e], "warn": [], "rows": 0, "secs": round(time.time() - t0, 1), "results": []}
+        detail = ""
+        try:
+            detail = e.read().decode()[:400]
+        except Exception:
+            pass
+        return {"label": label, "error": ["HTTP: %s %s" % (e, detail)], "warn": [], "rows": 0, "secs": round(time.time() - t0, 1), "results": []}
     msgs = info.get("messages") or {}
     errs, warns = [], []
     if isinstance(msgs, dict):
@@ -135,8 +140,9 @@ if __name__ == "__main__":
         print("       %-28s %s" % (x["sourcetype"], x["count"]))
 
     print("== scheduled searches (production order)")
-    order = ["Rapid7 CVE - vuln catalog", "Rapid7 CVE - recent checks lookup", "Rapid7 CVE - recent hits lookup",
-             "Rapid7 CVE - asset summary", "Rapid7 CVE - CMDB snapshot", "Rapid7 CVE - CMDB change tracker",
+    order = ["Rapid7 CVE - vuln catalog", "Rapid7 CVE - software inventory", "Rapid7 CVE - recent checks lookup",
+             "Rapid7 CVE - recent hits lookup", "Rapid7 CVE - asset summary", "Rapid7 CVE - CVE server counts", "Rapid7 CVE - all CVEs",
+             "Rapid7 CVE - CMDB snapshot", "Rapid7 CVE - CMDB change tracker",
              "Rapid7 CVE - CMDB history backfill (run once)"]
     for name in order:
         r = run('| savedsearch "%s"' % name, "0", label=name)
@@ -155,26 +161,39 @@ if __name__ == "__main__":
         '| r7assetaction action=request hosts="SRV0001" issue="Environment differs" note="test" request_id=E2E1',
         '| r7assetaction action=list',
         '| r7scanstatus',
+        '| r7catalog mode=status',
+        '| r7engines',
+        '| r7engines choices=true need=3',
+        '| r7solution cve=CVE-2004-234603',
+        '| r7cve cve=CVE-2004-234603',
+        '| r7rescan hosts="10000,10001" only_hosts=true engine=auto dryrun=true detail=true',
     ]
     for c in cmds:
         r = run(c, label=c[:110])
         summary[report(r, show=True)] += 1
 
     print("== dashboards (every panel, default tokens)")
+    J = "JOB-20261130155936-BJAW"
     extra = {
-        "r7_cve_response.xml": {"cve": "CVE-2026-150000", "software": "PHP", "ranges": "< 9.9", "ready": "1",
-                                "only": "false", "hosts": "", "preview_nonce": "x", "launch_nonce": "E2E-L1", "job_id": "JOB-20261124172411-LZ0K"},
-        "r7_impacted_assets.xml": {"asset": "10000", "asset_name": "SRV0000", "r_hosts": "10000", "preview_nonce": "x", "job_id": "JOB-20261124172411-LZ0K"},
-        "r7_inventory.xml": {"product": "OpenSSH", "hosts": "10000", "preview_nonce": "x", "job_id": "JOB-20261124172411-LZ0K"},
-        "r7_scan_jobs.xml": {"job": "JOB-20261124172411-LZ0K"},
-        "r7_saved_cves.xml": {"cve": "CVE-2026-150000", "env": "Prod · DC", "preview_nonce": "x", "job_id": "JOB-20261124172411-LZ0K"},
-        "r7_asset_management.xml": {"issue": "Environment differs", "req_issue": "Environment differs"},
+        "r7_cve_overview.xml": {"more": "1"},
+        "r7_cve_response.xml": {"cve": "CVE-2004-234603", "software": "", "ranges": "", "ready": "1", "only": "false",
+                                "hosts": "", "preview_nonce": "x", "launch_nonce": "E2E-L1", "job_id": J, "engine": "auto",
+                                "sel_sw": "Debian", "more": "1"},
+        "r7_impacted_assets.xml": {"asset": "10000", "asset_name": "srv0000", "r_hosts": "10000", "preview_nonce": "x",
+                                   "job_id": J, "engine": "auto", "more": "1"},
+        "r7_inventory.xml": {"product": "OpenSSH", "hosts": "10000", "preview_nonce": "x", "job_id": J, "engine": "auto",
+                             "asset": "10000", "asset_name": "srv0000", "more": "1"},
+        "r7_scan_jobs.xml": {"job": J, "more": "1"},
+        "r7_saved_cves.xml": {"cve": "CVE-2026-150000", "env": "Prod · DC", "preview_nonce": "x", "job_id": J, "engine": "auto"},
+        "r7_asset_management.xml": {"issue": "Environment differs", "req_issue": "Environment differs", "appr_id": "none",
+                                    "act_type": "delete", "act_hosts": "10001", "more": "1"},
+        "r7_cmdb_changes.xml": {"more": "1"},
     }
     views = os.path.join(APPDIR, "default", "data", "ui", "views")
     for f in sorted(os.listdir(views)):
         print("--", f)
         for i, (q, e, l) in enumerate(dashboard_searches(os.path.join(views, f), extra.get(f, {}))):
-            if "action=done" in q or "action=request" in q or "dryrun=false" in q or "action=add" in q:
+            if re.search(r"action=\"?(done|request|add|delete|tag|approve|reject)\b|dryrun=false|r7scanpoll|r7catalog", q):
                 continue  # state-changing panels are covered by the command tests
             first = q.strip().splitlines()[0][:90]
             r = run(q, e, l, label="%s #%d %s" % (f, i, first))

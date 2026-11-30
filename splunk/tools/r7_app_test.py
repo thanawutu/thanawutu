@@ -42,13 +42,16 @@ import xml.etree.ElementTree as ET
 from urllib import error, parse, request
 
 APP = "rapid7_vm_cve"
-VERSION = "1.2 (for app 1.1.11)"
+VERSION = "1.3 (for app 1.2.0)"
 
 WRITE_PATTERNS = [
     r"dryrun\s*=\s*(false|f|0|no)\b",
     r"\br7cvewatch\b[^|]*action\s*=\s*\"?(add|update|close|reopen|delete|remove)",
     r"\bautoclose\s*=\s*\"?(true|t|1|yes)",
-    r"\br7assetaction\b[^|]*action\s*=\s*\"?(request|done|cancel)",
+    r"\br7assetaction\b[^|]*action\s*=\s*\"?(request|done|cancel|delete|tag|approve|reject)",
+    r"\br7catalog\b(?![^|]*mode\s*=\s*\"?status)",   # loads the catalog (KV) unless mode=status
+    r"\br7engines\b[^|]*refresh\s*=\s*\"?(true|t|1|yes)",
+    r"\br7solution\b",                                  # queues fix lookups (KV) for the poller
     r"\br7scanpoll\b",
     r"\|\s*outputlookup\b", r"\|\s*outputcsv\b", r"\|\s*collect\b", r"\|\s*delete\b",
     r"\|\s*sendemail\b", r"\|\s*savedsearch\b", r"\|\s*tscollect\b", r"\|\s*mcollect\b",
@@ -321,6 +324,7 @@ def main():
     for x in r["results"]:
         rep.line("        %-14s %-8s %8s events  %s  %s" % (x.get("collector"), x.get("status"), x.get("events"), x.get("t"), (x.get("error") or "")[:120]))
     for lk in ["r7_recent_checks.csv", "r7_recent_hits.csv", "r7_asset_summary.csv", "r7_vuln_catalog_lookup",
+               "r7_software.csv", "r7_cve_counts.csv", "r7_all_cves.csv", "r7_engines_lookup",
                "r7_saved_cves_lookup", "r7_scan_jobs_lookup", "r7_asset_actions_lookup", "r7_cmdb_changes_lookup",
                "cmdb_assets.csv", "cmdb_ip_map.csv"]:
         r = sp.search("| inputlookup %s | stats count" % lk)
@@ -402,6 +406,10 @@ def main():
         '| r7rescan cve="%s" dryrun=true detail=true' % S["cve"],
         '| r7assetaction action=list',
         '| r7scanstatus',
+        '| r7catalog mode=status',
+        '| r7engines',
+        '| r7engines choices=true need=3',
+        '| r7rescan cve="%s" engine=auto dryrun=true detail=true' % S["cve"],
     ]
     if S["aid"]:
         cmds.append('| r7rescan hosts="%s" only_hosts=true dryrun=true detail=true' % S["aid"])
@@ -433,12 +441,17 @@ def main():
     for t in ["f_addto", "f_pubto"]:
         fill[t] = S["to"]
     fill.update({"f_title": S["title"], "ranges": "< 999", "announced": S["from"], "q_ver": S["version"],
-                 "product": S["product"]})
+                 "product": S["product"],
+                 # 1.2.0 single search boxes
+                 "f_q": S["os"], "l_q": S["cve"], "s_q": S["os"], "inv_q": S["product"], "d_q": "CVE", "j_q": "JOB",
+                 "c_q": S["os"], "w_q": "CVE", "am_q": S["os"]})
     # tokens that panels need to be shown (clicks, buttons) - set on every page
     shown = {"ready": "1", "preview_nonce": "test", "launch_nonce": "", "asset": S["aid"], "asset_name": S["host"],
              "r_hosts": S["aid"], "hosts": S["aid"], "only": "true", "job": S["job"], "job_id": S["job"],
              "product": S["product"], "kind": "Software", "cve_view": S["saved"],
-             "issue": "Environment differs", "req_issue": "Environment differs", "change": "*"}
+             "issue": "Environment differs", "req_issue": "Environment differs", "change": "*",
+             "engine": "auto", "more": "1", "sel_sw": S["software"], "appr_id": "none", "act_type": "tag",
+             "act_hosts": S["aid"]}
     sec = ["sec_cov", "sec_mis", "sec_decom", "sec_r7", "sec_req", "sec_fresh"]
 
     rep.line("\n== 4. Every panel, default values (panels behind clicks shown with sample values)")

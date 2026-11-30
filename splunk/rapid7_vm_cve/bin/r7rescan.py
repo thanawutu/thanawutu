@@ -46,6 +46,7 @@ class R7Rescan(GeneratingCommand):
     only_hosts = Option(require=False, default="auto")  # true | false (ignore hosts=) | auto
     scope = Option(require=False, default="affected")
     dryrun = Option(require=False, default=True, validate=validators.Boolean())
+    engine = Option(require=False, default="site")
     detail = Option(require=False, default=False, validate=validators.Boolean())
     request_id = Option(require=False)
     reason = Option(require=False)
@@ -137,6 +138,7 @@ class R7Rescan(GeneratingCommand):
             "launched_by": user, "launched_from": self.launched_from or "Search", "created": now, "updated": now,
             "scope": self.scope, "env": spec.get("env") or [], "app": spec.get("app") or "",
             "template_id": settings.get("scan_template_id") or "",
+            "engine": (self.engine or "site").strip(),
             "groups": [{"site_id": g["site_id"], "site_name": g["site_name"],
                         "hosts": [L.scan_host(t) for t in g["targets"]], "scan_id": "", "scan_status": "",
                         "error": ""} for g in groups.values()],
@@ -149,17 +151,37 @@ class R7Rescan(GeneratingCommand):
         }
         jobs.batch_save(doc)
         yield {"job_id": job_id, "status": "Requested", "servers": len(selected), "rapid7_scans": len(groups),
-               "skipped": len(skipped),
+               "skipped": len(skipped), "engine": (self.engine or "site").strip(),
                "message": "Recorded. The poller launches it within about a minute. Follow with "
                           "| r7scanstatus job=%s" % job_id}
 
+    def _engine_plan(self, groups, settings):
+        """host -> engine name, as the poller would assign it now (dry run only)."""
+        import r7_engines as E
+        choice = (self.engine or "site").strip()
+        if choice == "site":
+            return dict((L.scan_host(t), "site default") for g in groups.values() for t in g["targets"])
+        engines = E.cached(L.command_service(self))
+        fake = [{"site_id": sid, "hosts": [L.scan_host(t) for t in g["targets"]]} for sid, g in groups.items()]
+        to_start, _ = E.assign(fake, choice, engines, int(settings.get("max_assets_per_engine") or 5))
+        plan = {}
+        for _, hosts, eid in to_start:
+            for h in hosts:
+                plan[h] = (engines.get(eid) or {}).get("name") or eid or "site default"
+        for g in fake:
+            for h in g["hosts"]:
+                plan.setdefault(h, "queued: no free engine now" if engines else "site default (engine list not read yet)")
+        return plan
+
     def _preview(self, groups, skipped, settings):
         tmpl = settings.get("scan_template_id") or "site default"
+        plan = self._engine_plan(groups, settings)
         if self.detail:
             for g in groups.values():
                 for t in g["targets"]:
                     yield {"action": "scan", "hostname": t["hostname"], "ip": t["ip"], "env_label": t["env_label"],
-                           "site_name": g["site_name"], "verdict": t["verdict"], "reason": "", "template": tmpl}
+                           "site_name": g["site_name"], "verdict": t["verdict"], "reason": "", "template": tmpl,
+                           "engine": plan.get(L.scan_host(t), "")}
             for s in skipped:
                 yield {"action": "skip", "hostname": s.get("hostname"), "ip": s.get("ip", ""),
                        "env_label": s.get("env_label", ""), "site_name": s.get("site_name", ""),
@@ -181,6 +203,7 @@ class R7Rescan(GeneratingCommand):
                    "site_id": sid, "servers_to_scan": len(g["targets"]), "skipped": len(sk),
                    "skipped_reasons": "; ".join("%d %s" % (n, r) for r, n in sorted(reasons.items())) or "—",
                    "template": tmpl, "total_selected": total,
+                   "engines": ", ".join(sorted(set(plan.get(L.scan_host(t), "") for t in g["targets"]))) or "—",
                    "within_limit": "yes" if total <= int(settings["max_servers_per_job"]) else "no"}
 
 

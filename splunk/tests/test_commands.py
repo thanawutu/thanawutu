@@ -276,5 +276,52 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(any(r["id"] == rid and r["status"] == "Done" for r in rows))
 
 
+    def test_7_delete_needs_second_approver(self):
+        FakeSplunkd.caps = ["search", "rapid7_cve_asset_admin"]
+        try:
+            rows, errors, err = self.run_cmd("r7assetaction", ["action=delete", "hosts=PRDWEB01,OLDWEB",
+                                                               "note=decommissioned", "request_id=DEL1"])
+            self.assertEqual(errors, [], err)
+            self.assertEqual(rows[0]["status"], "Waiting for approval")
+            self.assertEqual(rows[0]["assets"], "1")              # PRDWEB01 is WORKING_ACTIVE: refused
+            self.assertIn("WORKING_ACTIVE", rows[0]["message"])
+            act_id = rows[0]["id"]
+            rows, errors, err = self.run_cmd("r7assetaction", ["action=approve", "id=" + act_id])
+            self.assertIn("second person", errors[0][1])          # the requester cannot approve
+            FakeSplunkd.kv["r7_asset_actions"][act_id]["requested_by"] = "someone_else"
+            rows, errors, err = self.run_cmd("r7assetaction", ["action=approve", "id=" + act_id])
+            self.assertEqual(errors, [], err)
+            self.assertEqual(rows[0]["status"], "Approved")
+            self.assertEqual(rows[0]["approved_by"], "analyst1")
+        finally:
+            FakeSplunkd.caps = ["search"]
+
+    def test_8_engine_choices(self):
+        FakeSplunkd.kv["r7_engines"] = {
+            "1": {"_key": "1", "engine_id": "1", "name": "RAPISCANPR04", "status": "Active", "running_assets": 2},
+            "2": {"_key": "2", "engine_id": "2", "name": "RAPISCANPR05", "status": "Active", "running_assets": 0},
+            "3": {"_key": "3", "engine_id": "3", "name": "RAPISCANPR06", "status": "Active", "running_assets": 5},
+            "4": {"_key": "4", "engine_id": "4", "name": "RAPISCANPR07", "status": "Offline", "running_assets": 0}}
+        rows, errors, err = self.run_cmd("r7engines", ["choices=true", "need=4"])
+        self.assertEqual(errors, [], err)
+        self.assertEqual([r["value"] for r in rows], ["auto", "site", "2"])    # PR04 (3 free), PR06 full, PR07 offline left out
+        self.assertIn("RAPISCANPR05 now, 0/5", rows[0]["label"])
+        rows, errors, err = self.run_cmd("r7engines", [])
+        status = dict((r["engine"], r["status"]) for r in rows)
+        self.assertEqual(status["RAPISCANPR06"], "Full: scanning 5 assets")
+        self.assertEqual(status["RAPISCANPR07"], "Offline")
+
+    def test_9_solutions_are_queued_for_the_poller(self):
+        FakeSplunkd.kv.pop("r7_solution_requests", None)
+        rows, errors, err = self.run_cmd("r7solution", ["cve=CVE-2026-20517"])
+        self.assertEqual(errors, [], err)
+        self.assertIn("Fetching from Rapid7", rows[0]["fix"])
+        self.assertIn("php-cve-2026-20517__", FakeSplunkd.kv["r7_solution_requests"])
+        FakeSplunkd.kv["r7_solutions"] = {"php-cve-2026-20517__": {"_key": "php-cve-2026-20517__", "solutions": [
+            {"type": "rollup", "summary": "Upgrade PHP to 8.1.34", "steps": "dnf update php"}], "fetched": "2026-11-27"}}
+        rows, errors, err = self.run_cmd("r7solution", ["cve=CVE-2026-20517"])
+        self.assertEqual(rows[0]["fix"], "Upgrade PHP to 8.1.34")
+
+
 if __name__ == "__main__":
     unittest.main()

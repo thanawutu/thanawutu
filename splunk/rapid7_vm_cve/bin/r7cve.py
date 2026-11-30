@@ -39,6 +39,10 @@ class R7Cve(GeneratingCommand):
         spec = resolve_spec(svc, self)
         rows, info = Q.build_rows(svc, settings, spec)
         wanted = set(L.split_csv(self.verdict))
+        if info.get("catalog_gap"):
+            self.write_warning("Rapid7 checks %s were found on servers but are not in the app's check catalog yet "
+                               "(the full catalog load may still be running): severity and dates may be missing."
+                               % ", ".join(info["catalog_gap"][:5]))
         if not rows:
             self.write_warning("No servers found. Check that the software collector has run and that "
                                "software=/ranges= match Rapid7 product names.")

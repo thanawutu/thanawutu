@@ -369,7 +369,7 @@ class Rapid7Client(object):
         self.log = logger
         self.calls = 0
 
-    def request(self, method, path, params=None, body=None, allow_404=False):
+    def request(self, method, path, params=None, body=None, allow_404=False):  # noqa: C901
         url = self.base + path
         if params:
             url += ("&" if "?" in url else "?") + urlparse.urlencode(params, doseq=True)
@@ -408,6 +408,20 @@ class Rapid7Client(object):
 
     def post(self, path, body):
         return self.request("POST", path, body=body)
+
+    def put(self, path, body=None):
+        return self.request("PUT", path, body=body)
+
+    def delete(self, path, allow_404=True):
+        return self.request("DELETE", path, allow_404=allow_404)
+
+    def page(self, path, page, size=500, params=None):
+        """One page: (resources, totalPages, totalResources)."""
+        p = dict(params or {})
+        p.update({"page": page, "size": size})
+        data = self.get(path, p) or {}
+        info = data.get("page") or {}
+        return data.get("resources", []) or [], info.get("totalPages"), info.get("totalResources")
 
     def paged(self, path, params=None, size=500, max_pages=None):
         """Yield resources across pages."""
@@ -451,15 +465,92 @@ class Rapid7Client(object):
         status = str(r.get("status", "")).lower()
         return status.startswith("vulnerable") or status == ""
 
-    def start_site_scan(self, site_id, hosts, name, template_id=""):
+    def asset_findings(self, asset_id):
+        """Findings with first-found date and ports: [{id, since, ports: ['tcp/443', ...]}]."""
+        out = []
+        for r in self.paged("/api/3/assets/%s/vulnerabilities" % asset_id):
+            if not r.get("id"):
+                continue
+            ports = []
+            for res in r.get("results") or []:
+                if res.get("port"):
+                    ports.append("%s/%s" % (str(res.get("protocol") or "").lower(), res.get("port")))
+            out.append({"id": r.get("id"), "since": str(r.get("since") or "")[:10], "ports": sorted(set(ports))})
+        return out
+
+    def scan_engines(self):
+        return list(self.paged("/api/3/scan_engines"))
+
+    def active_scans(self):
+        return list(self.paged("/api/3/scans", {"active": "true"}))
+
+    def delete_asset(self, asset_id):
+        return self.delete("/api/3/assets/%s" % asset_id)
+
+    def tag_id(self, name, create=True):
+        for t in self.paged("/api/3/tags", {"name": name}):
+            if str(t.get("name", "")).lower() == name.lower():
+                return t.get("id")
+        if not create:
+            return None
+        r = self.post("/api/3/tags", {"name": name, "type": "custom"}) or {}
+        return r.get("id")
+
+    def tag_asset(self, asset_id, tag_id):
+        return self.put("/api/3/assets/%s/tags/%s" % (asset_id, tag_id))
+
+    def vuln_solutions(self, vuln_id):
+        data = self.get("/api/3/vulnerabilities/%s/solutions" % urlparse.quote(vuln_id, safe=""), allow_404=True) or {}
+        return data.get("resources", []) or []
+
+    def solution(self, solution_id):
+        return self.get("/api/3/solutions/%s" % urlparse.quote(str(solution_id), safe=""), allow_404=True) or {}
+
+    def asset_solution(self, asset_id, vuln_id):
+        data = self.get("/api/3/assets/%s/vulnerabilities/%s/solution" % (asset_id, urlparse.quote(vuln_id, safe="")),
+                        allow_404=True) or {}
+        return data.get("resources", []) or []
+
+    def start_site_scan(self, site_id, hosts, name, template_id="", engine_id=""):
         body = {"name": name, "hosts": hosts}
         if template_id:
             body["templateId"] = template_id
+        if engine_id:
+            body["engineId"] = int(engine_id) if str(engine_id).isdigit() else engine_id
         r = self.post("/api/3/sites/%s/scans" % site_id, body) or {}
         return r.get("id")
 
     def scan(self, scan_id):
         return self.get("/api/3/scans/%s" % scan_id) or {}
+
+
+def solution_text(sol):
+    """Plain text of a Rapid7 solution: (type, summary, steps)."""
+    def txt(v):
+        if isinstance(v, dict):
+            v = v.get("text") or v.get("html") or ""
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(v or ""))).strip()
+    return (sol.get("type") or "", txt(sol.get("summary")), txt(sol.get("steps")))
+
+
+def vuln_catalog_doc(v):
+    """KV document for one Rapid7 check (no long descriptions)."""
+    title = v.get("title") or ""
+    cves = v.get("cves") or []
+    m = re.match(r"^([^:]+):", title)
+    platform = m.group(1).strip() if m else ""
+    m = re.search(r"CVE-\d+-\d+:\s*([^:(]+?)\s*:", title)
+    component = m.group(1).strip() if m else platform
+    cvss = v.get("cvss") or {}
+    vid = v.get("id") or ""
+    rollup = 1 if len(cves) > 20 else 0
+    return {"_key": vid, "vuln_id": vid, "title": title, "platform": platform, "component": component,
+            "check_platform": re.sub(r"-cve-.*$", "", vid), "severity": v.get("severity") or "",
+            "cvss_v3": (cvss.get("v3") or {}).get("score"), "cvss_v2": (cvss.get("v2") or {}).get("score"),
+            "published": str(v.get("published") or "")[:10], "added": str(v.get("added") or "")[:10],
+            "modified": str(v.get("modified") or "")[:10], "cve_count": len(cves), "rollup": rollup,
+            "cves_str": "|".join(cves) if not rollup else "",
+            "cves_search": "|".join(cves)[:60000]}
 
 
 def asset_last_scan(asset):
@@ -528,6 +619,10 @@ def load_settings(service):
         "max_job_hours": "12", "stale_days": "7", "rescan_capability": "rapid7_cve_rescan",
         "vuln_content_first_days": "30", "vuln_content_overlap_days": "2", "vuln_content_max_pages": "400",
         "credential_app": "", "credential_realm": "",
+        # 1.2.0
+        "catalog_pages_per_run": "100", "catalog_overlap_days": "2", "catalog_sync_hours": "24",
+        "max_assets_per_engine": "5", "software_source": "auto", "collect_software": "true",
+        "findings_detail": "true", "asset_action_capability": "rapid7_cve_asset_admin",
     }
     try:
         stanza = service.confs[CONF]["settings"]
@@ -537,6 +632,18 @@ def load_settings(service):
     except Exception:
         pass
     return defaults
+
+
+def on_search_head(service):
+    """False on a forwarder (no search_head / shc_member / indexer role): scheduled work is skipped there."""
+    try:
+        resp = service.get("server/info", output_mode="json")
+        raw = resp.body.read()
+        roles = (json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)["entry"][0]["content"]
+                 .get("server_roles") or [])
+        return any(r in roles for r in ("search_head", "shc_member", "indexer", "cluster_search_head"))
+    except Exception:
+        return True
 
 
 def truthy(v):
@@ -600,6 +707,16 @@ def oneshot(service, spl, earliest="-3d", latest="now", count=0):
 
 def spl_quote(value):
     return '"%s"' % str(value).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def current_capabilities(service):
+    """Capabilities of the user running the search (authentication/current-context)."""
+    try:
+        body = service.get("authentication/current-context", output_mode="json").body.read()
+        entry = json.loads(body.decode("utf-8") if isinstance(body, bytes) else body)["entry"][0]["content"]
+        return set(entry.get("capabilities") or [])
+    except Exception:
+        return set()
 
 
 def user_capabilities(service, username):

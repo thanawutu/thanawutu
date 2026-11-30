@@ -1,35 +1,11 @@
-<form version="1.1" theme="dark">
-  <label>CVE impact overview</label>
-  <description>New CVEs by announcement (published) date that Rapid7 already has a check for, with what they affect: software, vendor / platform, Rapid7 check platforms, and the OS and environments of your affected Active servers. Rollup checks (more than 20 CVEs) are left out unless included. Refreshed hourly by "Rapid7 CVE - recent checks lookup" (:20) and "recent hits lookup" (:30). Click a CVE to open it in CVE response.</description>
+<form version="1.1" theme="dark" script="r7_actions.js">
+  <label>New release CVE</label>
+  <description>New CVEs by announcement (published) date that Rapid7 already has a check for, and the OS and environments of your affected Active servers. One search box covers CVE, title, software, vendor / platform and OS; More filters adds CVSS, dates and rollups. Older CVEs (any date): use All CVEs. Click a CVE to open it in All CVEs.</description>
 
   <fieldset submitButton="false" autoRun="true">
-    <input type="text" token="f_cve" searchWhenChanged="true">
-      <label>CVE ID</label>
+    <input type="text" token="f_q" id="r7q" searchWhenChanged="true">
+      <label>Search CVE, title, software, vendor or OS</label>
       <default></default>
-    </input>
-    <input type="text" token="f_title" searchWhenChanged="true">
-      <label>Title contains</label>
-      <default></default>
-    </input>
-    <input type="text" token="f_sw" searchWhenChanged="true">
-      <label>Software</label>
-      <default></default>
-    </input>
-    <input type="text" token="f_plat" searchWhenChanged="true">
-      <label>Vendor / platform</label>
-      <default></default>
-    </input>
-    <input type="text" token="f_os" searchWhenChanged="true">
-      <label>OS (your servers)</label>
-      <default></default>
-    </input>
-    <input type="dropdown" token="f_cvss" searchWhenChanged="true">
-      <label>CVSS v3 score</label>
-      <choice value="0">Any</choice>
-      <choice value="4">4.0 or higher</choice>
-      <choice value="7">7.0 or higher</choice>
-      <choice value="9">9.0 or higher</choice>
-      <default>0</default>
     </input>
     <input type="dropdown" token="f_sev" searchWhenChanged="true">
       <label>Severity</label>
@@ -39,35 +15,67 @@
       <default>severity IN ("Critical","Severe")</default>
     </input>
     <input type="dropdown" token="f_win" searchWhenChanged="true">
-      <label>Published (quick)</label>
+      <label>Published</label>
       <choice value="-1d@d">Last 24 hours</choice>
       <choice value="-7d@d">Last 7 days</choice>
       <choice value="-30d@d">Last 30 days</choice>
       <default>-7d@d</default>
     </input>
-    <input type="text" token="f_addfrom" searchWhenChanged="true">
-      <label>Added to Rapid7 from (YYYY-MM-DD)</label>
+    <input type="dropdown" token="f_cvss" searchWhenChanged="true" depends="$more$">
+      <label>CVSS v3</label>
+      <choice value="0">Any</choice>
+      <choice value="4">4.0+</choice>
+      <choice value="7">7.0+</choice>
+      <choice value="9">9.0+</choice>
+      <default>0</default>
+    </input>
+    <input type="text" token="f_pubfrom" searchWhenChanged="true" depends="$more$">
+      <label>Published from (YYYY-MM-DD)</label>
       <default></default>
     </input>
-    <input type="text" token="f_addto" searchWhenChanged="true">
-      <label>Added to Rapid7 to (YYYY-MM-DD)</label>
+    <input type="text" token="f_pubto" searchWhenChanged="true" depends="$more$">
+      <label>Published to</label>
       <default></default>
     </input>
-    <input type="text" token="f_pubfrom" searchWhenChanged="true">
-      <label>Published from (YYYY-MM-DD, overrides quick)</label>
+    <input type="text" token="f_addfrom" searchWhenChanged="true" depends="$more$">
+      <label>Added to Rapid7 from</label>
       <default></default>
     </input>
-    <input type="text" token="f_pubto" searchWhenChanged="true">
-      <label>Published to (YYYY-MM-DD)</label>
+    <input type="text" token="f_addto" searchWhenChanged="true" depends="$more$">
+      <label>Added to Rapid7 to</label>
       <default></default>
     </input>
-    <input type="dropdown" token="f_roll" searchWhenChanged="true">
+    <input type="dropdown" token="f_roll" searchWhenChanged="true" depends="$more$">
       <label>Rollup checks (&gt; 20 CVEs)</label>
       <choice value="rollup=0">Leave out</choice>
       <choice value="rollup=*">Include</choice>
       <default>rollup=0</default>
     </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_cve_overview">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
+
 
   <!-- one row per CVE, all searches applied -->
   <search id="cves">
@@ -79,7 +87,6 @@
 | where (("$f_pubfrom$"="" AND "$f_pubto$"="" AND tonumber(published_e)>=relative_time(now(),"$f_win$")) OR (NOT ("$f_pubfrom$"="" AND "$f_pubto$"="") AND ("$f_pubfrom$"="" OR p>="$f_pubfrom$") AND ("$f_pubto$"="" OR p<="$f_pubto$"))) AND coalesce(tonumber(cvss_v3),0)>=$f_cvss$
 | eval cve=if(rollup=1, "ROLLUP:".vuln_id, split(cves_str,"|"))
 | mvexpand cve
-| where like(lower(cve), lower("%$f_cve$%")) AND like(lower(coalesce(title,"")), lower("%$f_title$%")) AND like(lower(coalesce(component,"")), lower("%$f_sw$%")) AND like(lower(coalesce(platform,"")." ".coalesce(check_platform,"")), lower("%$f_plat$%"))
 | stats values(vuln_id) as rapid7_checks values(check_platform) as check_platforms first(title) as title first(component) as software first(platform) as platform first(severity) as severity max(cvss_v3) as cvss_v3 min(p) as published min(a) as added max(rollup) as rollup by cve
 | join type=left cve
     [| inputlookup r7_recent_hits.csv
@@ -87,7 +94,7 @@
      | stats dc(asset_id) as your_servers dc(eval(if(env_label="Prod · DC",asset_id,null()))) as prod_dc dc(eval(if(env_label="Prod · DR",asset_id,null()))) as prod_dr dc(eval(if(env_group="Non-prod",asset_id,null()))) as non_prod dc(eval(if(env_label="INFRA",asset_id,null()))) as infra values(os) as os_list by cve]
 | fillnull value=0 your_servers prod_dc prod_dr non_prod infra
 | eval os_list=mvjoin(os_list, "; ")
-| where like(lower(coalesce(os_list,"")), lower("%$f_os$%"))
+| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".mvjoin(coalesce(check_platforms,""), " ")." ".coalesce(os_list,"")), lower("%$f_q$%"))
 | eval sortp=prod_dc+prod_dr
 | sort 0 - sortp - your_servers - cvss_v3
 | fields - sortp
@@ -101,7 +108,7 @@
 | eval a=strftime(added_e,"%Y-%m-%d"), p=substr(published,1,10)
 | where ("$f_addfrom$"="" OR a>="$f_addfrom$") AND ("$f_addto$"="" OR a<="$f_addto$")
 | where (("$f_pubfrom$"="" AND "$f_pubto$"="" AND tonumber(published_e)>=relative_time(now(),"$f_win$")) OR (NOT ("$f_pubfrom$"="" AND "$f_pubto$"="") AND ("$f_pubfrom$"="" OR p>="$f_pubfrom$") AND ("$f_pubto$"="" OR p<="$f_pubto$"))) AND coalesce(tonumber(cvss_v3),0)>=$f_cvss$
-| where like(lower(cve), lower("%$f_cve$%")) AND like(lower(coalesce(title,"")), lower("%$f_title$%")) AND like(lower(coalesce(component,"")), lower("%$f_sw$%")) AND like(lower(coalesce(platform,"")." ".coalesce(check_platform,"")), lower("%$f_plat$%")) AND like(lower(coalesce(os,"")), lower("%$f_os$%"))
+| where like(lower(cve." ".coalesce(title,"")." ".coalesce(component,"")." ".coalesce(platform,"")." ".coalesce(check_platform,"")." ".coalesce(os,"")), lower("%$f_q$%"))
 | stats dc(eval(if(env_group="Prod",asset_id,null()))) as prod dc(eval(if(env_label="Prod · DC",asset_id,null()))) as dc dc(eval(if(env_label="Prod · DR",asset_id,null()))) as dr dc(eval(if(env_group="Non-prod",asset_id,null()))) as nonprod dc(eval(if(env_label="INFRA",asset_id,null()))) as infra
 ]]></query>
   </search>
@@ -165,23 +172,6 @@
         <option name="drilldown">none</option>
       </single>
     </panel>
-    <panel>
-      <single>
-        <title>Software inventory coverage</title>
-        <search>
-          <query><![CDATA[
-`r7_latest(rapid7:vm:asset_site)` | dedup asset_id
-| stats count(eval(credentialed="true")) as with_sw count as total
-| eval coverage=round(with_sw/total*100,1)
-| fields coverage
-]]></query>
-          <earliest>-3d</earliest>
-          <latest>now</latest>
-        </search>
-        <option name="unit">%</option>
-        <option name="drilldown">none</option>
-      </single>
-    </panel>
   </row>
 
   <row>
@@ -192,11 +182,11 @@
           <query><![CDATA[
 | eval check_platforms=mvjoin(check_platforms,", "), rapid7_checks=mvjoin(rapid7_checks,", ")
 | eval sw_link=if(match(coalesce(software,""), "^[A-Za-z]+-\d{4}[-:]\d+"), "", software)
-| table cve title software platform check_platforms os_list severity cvss_v3 published added your_servers prod_dc prod_dr non_prod infra rapid7_checks sw_link
+| table cve title severity cvss_v3 published added software platform check_platforms os_list your_servers prod_dc prod_dr non_prod infra rapid7_checks sw_link
 | rename platform as "vendor / platform" check_platforms as "Rapid7 check platforms" os_list as "your servers' OS" prod_dc as "Prod · DC" prod_dr as "Prod · DR" non_prod as "Non-prod" infra as "INFRA"
 ]]></query>
         </search>
-        <fields>["cve","title","software","vendor / platform","Rapid7 check platforms","your servers' OS","severity","cvss_v3","published","added","your_servers","Prod · DC","Prod · DR","Non-prod","INFRA","rapid7_checks"]</fields>
+        <fields>["cve","title","severity","cvss_v3","published","added","software","vendor / platform","Rapid7 check platforms","your servers' OS","your_servers","Prod · DC","Prod · DR","Non-prod","INFRA","rapid7_checks"]</fields>
         <option name="count">25</option>
         <option name="drilldown">row</option>
         <drilldown>
@@ -209,27 +199,6 @@
     </panel>
   </row>
 
-  <row>
-    <panel>
-      <table>
-        <title>Software inventory coverage by environment (servers with software data = credentialed scan or Insight Agent)</title>
-        <search>
-          <query><![CDATA[
-`r7_latest(rapid7:vm:asset_site)` | dedup asset_id
-| `r7_cmdb_enrich`
-| where cmdb_status="WORKING_ACTIVE" OR cmdb_status="NOT_IN_CMDB"
-| stats count as servers count(eval(credentialed="true")) as with_software_data by env_label
-| eval without=servers-with_software_data, coverage_pct=round(with_software_data/servers*100,1)
-| eval sort_order=case(env_label="Prod · DC",1, env_label="Prod · DR",2, like(env_label,"Non-prod%"),3, env_label="INFRA",4, true(),5)
-| sort 0 sort_order env_label | fields - sort_order
-]]></query>
-          <earliest>-3d</earliest>
-          <latest>now</latest>
-        </search>
-        <option name="drilldown">none</option>
-      </table>
-    </panel>
-  </row>
 
   <row>
     <panel>

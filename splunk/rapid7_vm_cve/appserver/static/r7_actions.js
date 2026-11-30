@@ -12,6 +12,9 @@
  *                 otherwise a message is shown next to the button and nothing runs
  * data-r7-require-when optional "token=value": only require when that token has this value
  *
+ *   <button class="btn" data-r7-toggle="more">More filters</button>
+ * data-r7-toggle  token to switch on / off (shows or hides the inputs with depends="$more$")
+ *
  * Tokens set here are not written to the URL, so reloading a dashboard never
  * re-runs a launch; r7rescan also ignores a repeated request_id.
  */
@@ -49,6 +52,13 @@ require([
         }
         $m.text(text || '');
     }
+
+    $(document).on('click', '[data-r7-toggle]', function (e) {
+        e.preventDefault();
+        var t = $(this).attr('data-r7-toggle');
+        if (defaultTokens.get(t)) { unsetToken(t); $(this).removeClass('active'); }
+        else { setToken(t, '1'); $(this).addClass('active'); }
+    });
 
     $(document).on('click', '[data-r7-set]', function (e) {
         e.preventDefault();

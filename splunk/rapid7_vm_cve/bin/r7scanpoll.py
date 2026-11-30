@@ -16,6 +16,7 @@ from __future__ import absolute_import
 import json
 import sys
 
+import r7_engines as E
 import r7_lib as L
 from splunklib.searchcommands import dispatch, GeneratingCommand, Configuration, Option, validators
 
@@ -33,7 +34,15 @@ class R7ScanPoll(GeneratingCommand):
         jobs = L.kv(svc, L.SCAN_JOBS)
         active = jobs.query(query=json.dumps({"status": {"$in": ACTIVE}}), sort="created:1",
                             limit=int(self.max_jobs))
-        if not active:
+        engines = E.cached(svc)
+        stale = True
+        if engines:
+            ref = L.parse_date(next(iter(engines.values())).get("refreshed"))
+            stale = not ref or (L.utcnow() - ref).total_seconds() > 300
+        actions_kv, sol_kv = L.kv(svc, "r7_asset_actions"), L.kv(svc, "r7_solution_requests")
+        approved = actions_kv.query(query=json.dumps({"status": "Approved"}), limit=20)
+        sol_pending = sol_kv.query(query=json.dumps({"status": "Pending"}), limit=50)
+        if not active and not stale and not approved and not sol_pending:
             yield {"job_id": "", "status": "idle", "message": "No active scan jobs"}
             return
         try:
@@ -42,6 +51,19 @@ class R7ScanPoll(GeneratingCommand):
             for j in active:
                 yield {"job_id": j["job_id"], "status": j["status"], "message": "Cannot reach Rapid7: %s" % e}
             return
+        try:
+            # engine load: every run while jobs are active, otherwise every 5 minutes
+            engines = E.refresh(svc, client, jobs)
+        except Exception as e:
+            self.write_warning("Cannot read scan engines: %s" % e)
+        for a in approved:
+            yield self._do_action(svc, client, actions_kv, a)
+        if sol_pending:
+            yield self._do_solutions(svc, client, sol_kv, sol_pending)
+        if not active:
+            yield {"job_id": "", "status": "idle", "message": "No active scan jobs"}
+            return
+        self.engines, self.limit, self._svc = engines, int(settings.get("max_assets_per_engine") or 5), svc
         index = settings["index"]
         for job in active:
             before = job["status"]
@@ -64,6 +86,63 @@ class R7ScanPoll(GeneratingCommand):
                    "message": job.get("error") or ""}
 
     # ------------------------------------------------------------------
+    @staticmethod
+    def _do_action(svc, client, kv, a):
+        """Carry out an approved delete / tag request in Rapid7, asset by asset."""
+        a["status"], a["done_at"], a["done_by"] = "In progress", L.iso(L.utcnow()), "poller (approved by %s)" % a.get("approved_by")
+        kv.batch_save(L.clean_doc(a))
+        ok, failed, results = 0, 0, []
+        tag_id = None
+        try:
+            if a.get("action_type") == "tag":
+                tag_id = client.tag_id(a.get("tag"))
+        except Exception as e:
+            results.append("tag lookup failed: %s" % str(e)[:200])
+        for asset in a.get("assets") or []:
+            aid = asset.get("asset_id")
+            try:
+                if a.get("action_type") == "delete":
+                    client.delete_asset(aid)
+                elif tag_id:
+                    client.tag_asset(aid, tag_id)
+                else:
+                    raise RuntimeError("no tag id")
+                ok += 1
+                results.append("%s: done" % (asset.get("hostname") or aid))
+            except Exception as e:
+                failed += 1
+                results.append("%s: failed (%s)" % (asset.get("hostname") or aid, str(e)[:150]))
+        a.update({"status": "Done" if not failed else ("Done with errors" if ok else "Failed"),
+                  "done_at": L.iso(L.utcnow()), "result": "%d done, %d failed. %s" % (ok, failed, "; ".join(results)[:3000])})
+        kv.batch_save(L.clean_doc(a))
+        return {"job_id": a.get("id"), "status": a["status"], "previous": "Approved", "message": a["result"][:300]}
+
+    @staticmethod
+    def _do_solutions(svc, client, kv, pending):
+        """Fetch Rapid7 fixes asked for on the All CVEs page (check-level and per server) into r7_solutions."""
+        cache = L.kv(svc, "r7_solutions")
+        n = 0
+        for req in pending:
+            try:
+                vid, aid = req.get("vuln_id"), req.get("asset_id") or ""
+                sols = client.asset_solution(aid, vid) if aid else [client.solution(x.get("id") if isinstance(x, dict) else x)
+                                                                     for x in client.vuln_solutions(vid)][:10]
+                if aid and sols and not sols[0].get("summary"):
+                    sols = [client.solution(x.get("id")) for x in sols[:3] if x.get("id")]
+                rows = []
+                for sol in sols:
+                    typ, summary, steps = L.solution_text(sol or {})
+                    if summary or steps:
+                        rows.append({"type": typ, "summary": summary[:1000], "steps": steps[:4000]})
+                cache.batch_save({"_key": ("%s__%s" % (vid, aid))[:500], "vuln_id": vid, "asset_id": aid,
+                                  "solutions": rows, "fetched": L.iso(L.utcnow())})
+                req["status"] = "Done"
+            except Exception as e:
+                req["status"], req["error"] = "Failed", str(e)[:300]
+            kv.batch_save(L.clean_doc(req))
+            n += 1
+        return {"job_id": "", "status": "solutions", "previous": "", "message": "%d fix lookups done" % n}
+
     def _launch(self, svc, settings, client, job):
         cap = settings["rescan_capability"]
         if cap not in L.user_capabilities(svc, job.get("launched_by")):
@@ -71,26 +150,55 @@ class R7ScanPoll(GeneratingCommand):
         n = len(job.get("targets") or [])
         if n == 0 or n > int(settings["max_servers_per_job"]):
             raise ValueError("Job has %d servers; limit is %s" % (n, settings["max_servers_per_job"]))
-        started = 0
-        for g in job.get("groups") or []:
-            if g.get("scan_id"):
-                started += 1
-                continue
-            try:
-                name = "Splunk %s %s" % (job["job_id"], job.get("cve") or job.get("software") or "")
-                g["scan_id"] = str(client.start_site_scan(g["site_id"], g["hosts"], name.strip()[:100],
-                                                          job.get("template_id") or ""))
-                g["scan_status"], g["started"] = "dispatched", L.iso(L.utcnow())
-                started += 1
-            except Exception as e:
-                g["scan_status"], g["error"] = "error", str(e)[:500]
+        started, waiting = self._start(client, job)
+        if started == 0 and waiting:
+            job["waiting"] = "Waiting for a free scan engine (limit %d assets per engine)" % self.limit
+            return  # stays Requested; retried next minute
         if started == 0:
             raise RuntimeError("No Rapid7 scan could be started: %s"
                                % "; ".join(g.get("error", "") for g in job.get("groups") or []))
         job["status"], job["launched"] = "Running", L.iso(L.utcnow())
 
+    def _start(self, client, job):
+        """Start the groups that fit the engines' free slots; the rest stay queued."""
+        groups = job.get("groups") or []
+        to_start, waiting = E.assign(groups, job.get("engine") or "site", getattr(self, "engines", {}),
+                                     getattr(self, "limit", 5))
+        name = ("Splunk %s %s" % (job["job_id"], job.get("cve") or job.get("software") or "")).strip()[:100]
+        new_groups, started = [], 0
+        for g, hosts, eid in to_start:
+            part = dict(g, hosts=hosts, engine_id=eid, error="",
+                        engine=(getattr(self, "engines", {}).get(eid) or {}).get("name", eid) if eid else "site default")
+            try:
+                part["scan_id"] = str(client.start_site_scan(g["site_id"], hosts, name, job.get("template_id") or "", eid))
+                part["scan_status"], part["started"] = "dispatched", L.iso(L.utcnow())
+                started += 1
+                if eid and eid in getattr(self, "engines", {}):
+                    self.engines[eid]["running_assets"] = int(self.engines[eid].get("running_assets") or 0) + len(hosts)
+                    self.engines[eid]["scans_text"] = "; ".join(x for x in [self.engines[eid].get("scans_text"),
+                        "%s · %s · %d assets · starting" % (job["job_id"], g.get("site_name"), len(hosts))] if x)
+            except Exception as e:
+                part["scan_id"], part["scan_status"], part["error"] = "", "error", str(e)[:500]
+            new_groups.append(part)
+            g["hosts"] = [h for h in g["hosts"] if h not in hosts]
+        for g in groups:
+            if g.get("scan_id") or g.get("hosts"):
+                if not g.get("scan_id"):
+                    g["scan_status"] = "queued" if id(g) in waiting or g.get("hosts") else g.get("scan_status")
+                new_groups.append(g)
+        # launched groups first, queued groups after
+        job["groups"] = sorted(new_groups, key=lambda x: (not x.get("scan_id"), x.get("site_name") or ""))
+        if started:
+            job.pop("waiting", None)
+            E.save(None if not hasattr(self, "_svc") else self._svc, getattr(self, "engines", {}))
+        return started, sum(len(g.get("hosts") or []) for g in job["groups"] if not g.get("scan_id")
+                            and g.get("scan_status") != "error")
+
     def _poll(self, settings, client, job):
-        done = True
+        queued = any(not g.get("scan_id") and g.get("scan_status") == "queued" for g in job.get("groups") or [])
+        if queued:
+            self._start(client, job)
+        done = not any(not g.get("scan_id") and g.get("scan_status") == "queued" for g in job.get("groups") or [])
         for g in job.get("groups") or []:
             if not g.get("scan_id") or g.get("scan_status") in L.TERMINAL_SCAN_STATES:
                 continue

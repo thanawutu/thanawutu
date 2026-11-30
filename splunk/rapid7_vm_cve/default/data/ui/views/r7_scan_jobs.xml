@@ -1,18 +1,10 @@
-<form version="1.1" theme="dark" refresh="60">
+<form version="1.1" theme="dark" refresh="60" script="r7_actions.js">
   <label>Scan jobs &amp; reports</label>
-  <description>Every rescan launched from CVE response, Inventory, Saved CVEs or the r7rescan command. The poller (scheduled search, every minute) starts the Rapid7 scans, checks their status until they finish, then re-reads software and findings and compares them with the snapshot saved at launch. This page refreshes every 60 s.</description>
+  <description>Scan engine load (every scan running in Rapid7 counts, not only this app's) and every rescan launched from All CVEs, Vulnerability by Assets, Inventory, Saved CVEs or the r7rescan command. The poller (scheduled search, every minute) starts the Rapid7 scans, checks their status until they finish, then re-reads software and findings and compares them with the snapshot saved at launch. This page refreshes every 60 s.</description>
 
   <fieldset submitButton="false" autoRun="true">
-    <input type="text" token="j_cve" searchWhenChanged="true">
-      <label>CVE ID</label>
-      <default></default>
-    </input>
-    <input type="text" token="j_sw" searchWhenChanged="true">
-      <label>Software</label>
-      <default></default>
-    </input>
-    <input type="text" token="j_host" searchWhenChanged="true">
-      <label>Hostname or IP in the job</label>
+    <input type="text" token="j_q" id="r7q" searchWhenChanged="true">
+      <label>Search job, CVE, software, host or OS</label>
       <default></default>
     </input>
     <input type="dropdown" token="j_status" searchWhenChanged="true">
@@ -25,22 +17,71 @@
       <choice value="Failed">Failed</choice>
       <default>*</default>
     </input>
-    <input type="text" token="j_from" searchWhenChanged="true">
+    <input type="text" token="j_from" searchWhenChanged="true" depends="$more$">
       <label>Launched from (YYYY-MM-DD)</label>
       <default></default>
     </input>
-    <input type="text" token="job" searchWhenChanged="true">
+    <input type="text" token="job" searchWhenChanged="true" depends="$more$">
       <label>Job ID (or click a job)</label>
       <default></default>
     </input>
   </fieldset>
+  <row depends="$r7_never_set$">
+    <panel>
+      <html>
+        <style>
+          #r7q, #r7q2 { width: 460px !important; }
+          #r7q input, #r7q2 input { width: 100% !important; }
+          .fieldset .input { margin-right: 6px; }
+          .r7-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+          .r7-bar .btn.active { background: #2f6fb3; color: #fff; }
+        </style>
+      </html>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p class="r7-bar">
+          <button class="btn" data-r7-toggle="more">More filters ▾</button>
+          <a class="btn" href="r7_scan_jobs">Clear</a>
+        </p>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Scan engines now (limit per engine at once; every scan running in Rapid7 counts, not only this app's)</title>
+      <table>
+        <search>
+          <query>| r7engines | eval load_bar=load_pct | table engine status load load_bar running_now finished_today can_be_picked refreshed</query>
+          <refresh>60s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="count">20</option>
+        <option name="wrap">true</option>
+        <option name="drilldown">none</option>
+        <format type="color" field="status">
+          <colorPalette type="expression">case(match(value, "^Full"), "#DC4E41", match(value, "^Scanning"), "#F8BE34", match(value, "^Idle"), "#53A051", true(), "#708794")</colorPalette>
+        </format>
+        <format type="color" field="load_bar">
+          <colorPalette type="minMidMax" minColor="#53A051" midColor="#F8BE34" maxColor="#DC4E41"></colorPalette>
+          <scale type="minMidMax" minValue="0" midValue="60" maxValue="100"></scale>
+        </format>
+      </table>
+      <html>
+        <p style="color:#a9b4bf">Load = assets being scanned now / the limit (setting max_assets_per_engine). Refreshed by the poller every minute while rescans run, every 5 minutes otherwise. Full or offline engines are not offered for a rescan; "auto" picks the least busy engines and queues what does not fit.</p>
+      </html>
+    </panel>
+  </row>
 
   <row>
     <panel>
       <title>Jobs</title>
       <table>
         <search>
-          <query>| r7scanstatus limit=500 | search status="$j_status$" | where like(lower(coalesce(cve,"")." ".coalesce(reason,"")), lower("%$j_cve$%")) AND like(lower(coalesce(software,"")." ".coalesce(reason,"")), lower("%$j_sw$%")) AND ("$j_from$"="" OR substr(created,1,10)&gt;="$j_from$") | where like(lower(coalesce(hosts,"")), lower("%$j_host$%")) | table job_id status reason launched_from launched_by servers rapid7_scans created finished result error</query>
+          <query>| r7scanstatus limit=500 | search status="$j_status$" | where like(lower(job_id." ".coalesce(cve,"")." ".coalesce(software,"")." ".coalesce(reason,"")." ".coalesce(hosts,"")), lower("%$j_q$%")) AND ("$j_from$"="" OR substr(created,1,10)&gt;="$j_from$") | table job_id status reason launched_from launched_by servers rapid7_scans created finished result error</query>
           <refresh>60s</refresh>
         </search>
         <option name="count">15</option>
@@ -49,7 +90,7 @@
           <set token="form.job">$row.job_id$</set>
         </drilldown>
         <format type="color" field="status">
-          <colorPalette type="map">{"Finished":#53A051,"Failed":#DC4E41,"Running":#5A9BD5,"Requested":#708794,"Collecting":#5A9BD5}</colorPalette>
+          <colorPalette type="map">{"Finished":#53A051,"Failed":#DC4E41,"Running":#5A9BD5,"Requested":#708794,"Collecting":#5A9BD5,"Queued":#F8BE34}</colorPalette>
         </format>
       </table>
     </panel>

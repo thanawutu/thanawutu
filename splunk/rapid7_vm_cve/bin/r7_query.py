@@ -35,7 +35,8 @@ def cve_info(service, index, cve):
            % (L.spl_quote(index), L.spl_quote(cve), cve.replace('"', "")))
     rows = []
     try:
-        rows = L.oneshot(service, '| inputlookup r7_vuln_catalog_lookup | search cves_str=%s '
+        rows = L.oneshot(service, '| inputlookup r7_vuln_catalog_lookup | search cves_search=%s '
+                                  '| eval cves_str=coalesce(cves_search, cves_str) '
                                   '| table vuln_id title severity cvss_v3 added published cves_str'
                                   % L.spl_quote("*%s*" % cve.replace('"', "")), earliest="0")
         rows = [r for r in rows if cve in str(r.get("cves_str") or "").split("|")]  # exact CVE, not a prefix
@@ -58,6 +59,29 @@ def cve_info(service, index, cve):
     }
 
 
+def cve_finding_ids(service, index, cve):
+    """Safety net: Rapid7 check IDs in the server findings that contain the CVE
+    (e.g. redhat_linux-cve-2017-1000253), whether or not the catalog has the check."""
+    if not cve:
+        return []
+    run_id = latest_run(service, index, "rapid7:vm:asset_vuln")
+    if not run_id:
+        return []
+    needle = cve.lower().replace('"', "")
+    spl = ('search index=%s sourcetype="rapid7:vm:asset_vuln" run_id=%s %s | `r7_av_fields` '
+           '| stats count by vuln_ids | where like(lower(vuln_ids), %s) | fields vuln_ids'
+           % (L.spl_quote(index), L.spl_quote(run_id), L.spl_quote("*%s*" % needle), L.spl_quote("%%%s%%" % needle)))
+    out = []
+    for r in L.oneshot(service, spl, earliest="-3d"):
+        for v in L.as_list(r.get("vuln_ids")):
+            # exact CVE: the ID must not continue with another digit (cve-2017-10002 is not cve-2017-1000253)
+            low = str(v or "").lower()
+            i = low.find(needle)
+            if v and i >= 0 and not low[i + len(needle):i + len(needle) + 1].isdigit():
+                out.append(v)
+    return sorted(set(out))
+
+
 def asset_table(service, index, run_id):
     """Latest Rapid7 asset/site snapshot enriched with the CMDB."""
     if not run_id:
@@ -67,11 +91,33 @@ def asset_table(service, index, run_id):
            '| table asset_id hostname ip os site_id site_name site_names last_scan credentialed software_count '
            'cmdb_host cmdb_status cmdb_class cmdb_env env_label env_group appname app_id device_category'
            % (L.spl_quote(index), L.spl_quote(run_id)))
-    return dict((r.get("asset_id"), r) for r in L.oneshot(service, spl, earliest="-3d") if r.get("asset_id"))
+    out = dict((r.get("asset_id"), r) for r in L.oneshot(service, spl, earliest="-3d") if r.get("asset_id"))
+    if any(str(r.get("credentialed", "")) == "" for r in out.values()):
+        # collect_software = false: software data comes from the inventory lookup
+        try:
+            have = set(r.get("asset_id") for r in L.oneshot(service, '| inputlookup r7_software.csv | stats count by asset_id',
+                                                             earliest="0"))
+        except Exception:
+            have = set()
+        for aid, r in out.items():
+            if str(r.get("credentialed", "")) == "":
+                r["credentialed"] = "true" if aid in have else "false"
+    return out
 
 
 def software_hits(service, index, run_id, pattern):
-    if not run_id or not pattern:
+    if not pattern:
+        return []
+    # 1.2.0: the software inventory lookup (InsightVM asset feed, else this app's collector)
+    try:
+        rows = L.oneshot(service, '| inputlookup r7_software.csv | eval sw=lower(vendor." ".product) | where like(sw, %s) '
+                                  '| eval cpe="" | stats values(product) as product first(vendor) as vendor values(cpe) as cpe '
+                                  'by asset_id version' % L.spl_quote(_like(pattern)), earliest="0")
+        if rows:
+            return rows
+    except Exception:
+        pass
+    if not run_id:
         return []
     spl = ('search index=%s sourcetype="rapid7:vm:software" run_id=%s '
            '| eval sw=lower(vendor." ".product) | where like(sw, %s) '
@@ -104,6 +150,11 @@ def build_rows(service, settings, spec):
     index = settings["index"]
     stale = int(settings.get("stale_days") or 7)
     info = cve_info(service, index, spec.get("cve"))
+    extra = [v for v in cve_finding_ids(service, index, spec.get("cve")) if v not in info["vuln_ids"]]
+    info["catalog_gap"] = extra
+    if extra:
+        info["vuln_ids"] = info["vuln_ids"] + extra
+        info["has_check"] = True
     run_id = latest_run(service, index, "rapid7:vm:asset_site")
     assets = asset_table(service, index, run_id)
     hits = software_hits(service, index, run_id, spec.get("software"))
