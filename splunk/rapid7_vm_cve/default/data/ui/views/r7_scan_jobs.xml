@@ -1,6 +1,6 @@
 <form version="1.1" theme="dark" refresh="60" script="r7_actions.js">
   <label>Scan jobs &amp; reports</label>
-  <description>Scan engine load (every scan running in Rapid7 counts, not only this app's) and every rescan launched from All CVEs, Vulnerability by Assets, Inventory, Saved CVEs or the r7rescan command. The poller (scheduled search, every minute) starts the Rapid7 scans, checks their status until they finish, then re-reads software and findings and compares them with the snapshot saved at launch. This page refreshes every 60 s.</description>
+  <description>Scan engine load (every scan running in Rapid7 counts, not only this app's) and every rescan launched from CVEs, Vulnerability by Assets, Inventory, Saved CVEs or the r7rescan command. The poller (scheduled search, every minute) starts the Rapid7 scans, checks their status until they finish, then re-reads software and findings and compares them with the snapshot saved at launch. This page refreshes every 60 s.</description>
 
   <fieldset submitButton="false" autoRun="true">
     <input type="text" token="j_q" id="r7q" searchWhenChanged="true">

@@ -6,7 +6,7 @@ F = {
  "r7_cve_overview.xml": {"f_q": "Debian", "f_sev": "severity=*", "f_win": "-30d@d", "f_cvss": "4", "f_pubfrom": "2026-10-01",
                          "f_pubto": "2026-11-30", "f_addfrom": "2026-11-01", "f_addto": "2026-11-30", "more": "1"},
  "r7_cve_response.xml": {"cve": "CVE-2004-234603", "cve_id": "CVE-2004-234603", "software": "kernel", "ranges": "< 999", "announced": "2026-11-18", "env": "Prod",
-                         "app": "App 1", "ready": "1", "l_aff": "yes", "l_cvss": "4", "l_pub": "2000-01-01",
+                         "app": "App 1", "ready": "1", "l_aff": "yes", "l_cvss": "4", "l_pub": "2000-01-01", "l_pubto": "2026-12-31", "l_add": "2000-01-01", "l_sev": "cs", "l_win": "-30d@d",
                          "s_q": "srv", "s_verdict": "*", "only": "true", "hosts": "10000,10001", "preview_nonce": "x",
                          "engine": "auto", "sel_sw": "kernel", "more": "1", "job_id": "JOB-20261130155936-BJAW"},
  "r7_impacted_assets.xml": {"f_q": "srv00", "f_env": "Prod*", "f_cve": "CVE-2004",

@@ -328,7 +328,7 @@ $sw_join$
         </format>
       </table>
       <html>
-        <p style="color:#a9b4bf">First found and the ports come from Rapid7's finding for this server (findings collector). Rapid7's fix: click the CVE and see "Rapid7 fix" on All CVEs. A CVE leaves this list only when a scan that logged in no longer finds it.</p>
+        <p style="color:#a9b4bf">First found and the ports come from Rapid7's finding for this server (findings collector). Rapid7's fix: click the CVE and see "Rapid7 fix" on CVEs. A CVE leaves this list only when a scan that logged in no longer finds it.</p>
       </html>
     </panel>
   </row>

@@ -1,1 +1,1 @@
-cve,servers,prod_dc,prod_dr,non_prod,infra,os_list
+cve,servers,prod_dc,prod_dr,non_prod,infra,os_list,k_prod,k_nonprod,k_infra

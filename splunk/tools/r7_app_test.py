@@ -438,7 +438,7 @@ def main():
         fill[t] = S["plat"]
     for t in ["f_addfrom", "f_pubfrom", "l_pub", "l_add", "w_pub", "w_add", "j_from", "c_from"]:
         fill[t] = S["from"]
-    for t in ["f_addto", "f_pubto"]:
+    for t in ["f_addto", "f_pubto", "l_pubto"]:
         fill[t] = S["to"]
     fill.update({"f_title": S["title"], "ranges": "< 999", "announced": S["from"], "q_ver": S["version"],
                  "product": S["product"],

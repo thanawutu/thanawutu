@@ -9,17 +9,22 @@ and the CMDB lookups used by the "CMDB and Rapid7 Asset Mapping" dashboard.
 
 ## What's new in 1.2.1
 
-- New release CVE: the server tiles (Prod, Non-prod, INFRA) now count the servers of the CVEs in the table,
-  so tiles and table always agree (before, the tiles used only the newest check's own dates).
+- **One CVE page.** "New release CVE" and "All CVEs" are now one page, **CVEs** (view `r7_cve_response`, the app's
+  home page). It lists every CVE Rapid7 has a check for, any year, **newest release (published date) first**, with
+  the tiles from the old overview: published in the last 24 h, CVEs shown, CVEs on your servers, and distinct
+  Prod / Non-prod / INFRA servers affected (distinct servers, not a sum). One search box (CVE, title, software,
+  vendor, OS); a full CVE ID or a click opens the servers, fix and rescan sections. No Submit button.
+  Filters default to All: Severity, Published (any time / 24 h / 7 d / 30 d), Show (all / only on your servers);
+  More filters adds CVSS, published from/to, added from, and the software and versions for a CVE Rapid7 has no
+  check for yet. The old `r7_cve_overview` view stays only as a pointer to CVEs (bookmarks keep working).
+- Lookup `r7_cve_counts.csv` now also holds the server IDs per CVE by environment group (for the tiles), and
+  `r7_all_cves.csv` is sorted by published date.
+- Fixed: the overview tiles over-counted servers and "your servers' OS" ran together (join flattened multivalue
+  fields).
 - Software names: a vendor severity label in a check title ("Alma Linux: CVE-...: Important: webkit2gtk3 ...")
   is no longer taken as the software name; entries already in the catalog are corrected at search time.
 - Software & OS inventory: range status shows "-" until vulnerable versions are entered (was "Not in range").
-- New release CVE: every filter defaults to All (severity All; published All = every check added in the last
-  30 days); the Rollup checks filter is removed (rollups are listed as ROLLUP:check). The server tiles and the
-  "your servers' OS" column were also miscounted / run together before (multivalue fields flattened by join).
-- All CVEs: one search box. It filters the list (CVE, title, software, vendor, OS); a full CVE ID, or a click on a
-  CVE, opens its servers, fix and rescan panels. No Submit button.
-- Wording: the New release CVE table now says it opens All CVEs.
+- Rescans launched from the CVEs page show "CVEs" as their origin on Scan jobs.
 
 ## What's new in 1.2.0
 
@@ -143,7 +148,7 @@ and the DB Connect CMDB load enabled: Asset management reads the lookups they bu
 | Collector | `rapid7_asset_vulns://` daily: one event per asset with its vulnerability IDs (`rapid7:vm:asset_vuln`) | Heavy forwarder |
 | Commands | `r7cve`, `r7rescan`, `r7cvewatch`, `r7scanstatus`, `r7vercheck`, `r7scanpoll` | Search head |
 | Scheduled searches | scan job poller (every minute), CMDB change tracker and snapshot (hourly), saved CVE refresh (4-hourly), CMDB history backfill (run once) | Search head |
-| Dashboards | CVE impact overview, CVE response, Software & OS inventory, Scan jobs & reports, CMDB changes, Saved CVEs | Search head |
+| Dashboards | CVEs, Vulnerability by Assets, Software & OS inventory, Scan jobs & reports, CMDB changes, Saved CVEs | Search head |
 | KV store | `r7_saved_cves`, `r7_scan_jobs`, `r7_cmdb_changes`, `r7_cmdb_prev` | Search head |
 | Roles | `rapid7_cve_analyst` (use the app, save CVEs), `rapid7_cve_rescan` (also launch rescans) | Search head |
 

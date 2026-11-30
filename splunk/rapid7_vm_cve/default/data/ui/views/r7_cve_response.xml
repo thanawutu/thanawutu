@@ -1,6 +1,6 @@
 <form version="1.1" theme="dark" script="r7_actions.js">
-  <label>All CVEs</label>
-  <description>Every CVE Rapid7 has a check for, any year, with the Active servers it affects. One search box: type a CVE ID, title, software, vendor or OS to filter the list; click a CVE (or type a full CVE ID) to see each affected server, the installed version of the affected software or OS, scan freshness and verdict; get Rapid7's fix; rescan on the least busy engine. For a CVE Rapid7 has no check for yet, open "CVE not in Rapid7 yet?" and give the software and vulnerable versions. INACTIVE and DECOMMISSION servers are hidden and never rescanned.</description>
+  <label>CVEs</label>
+  <description>Every CVE Rapid7 has a check for, any year, newest release (published date) first, with the Active servers each one affects. One search box: CVE ID, title, software, vendor or OS. Click a CVE (or type a full CVE ID) to see each affected server, the installed version of the affected software or OS, scan freshness and verdict, Rapid7's fix, and rescan on the least busy engine. For a CVE Rapid7 has no check for yet, open More filters and give the software and vulnerable versions. INACTIVE and DECOMMISSION servers are hidden and never rescanned.</description>
 
   <search id="servers" depends="$ready$">
     <query><![CDATA[
@@ -11,6 +11,47 @@
   <fieldset submitButton="false" autoRun="true">
     <input type="text" token="cve" id="r7q" searchWhenChanged="true">
       <label>Search CVE, title, software, vendor or OS (a full CVE ID opens its servers)</label>
+      <default></default>
+    </input>
+    <input type="dropdown" token="l_sev" searchWhenChanged="true">
+      <label>Severity</label>
+      <choice value="all">All</choice>
+      <choice value="cs">Critical + Severe</choice>
+      <choice value="c">Critical</choice>
+      <default>all</default>
+    </input>
+    <input type="dropdown" token="l_win" searchWhenChanged="true">
+      <label>Published</label>
+      <choice value="any">Any time</choice>
+      <choice value="-1d@d">Last 24 hours</choice>
+      <choice value="-7d@d">Last 7 days</choice>
+      <choice value="-30d@d">Last 30 days</choice>
+      <default>any</default>
+    </input>
+    <input type="dropdown" token="l_aff" searchWhenChanged="true">
+      <label>Show</label>
+      <choice value="*">All CVEs</choice>
+      <choice value="yes">Only CVEs on your Active servers</choice>
+      <default>*</default>
+    </input>
+    <input type="dropdown" token="l_cvss" searchWhenChanged="true" depends="$more$">
+      <label>CVSS v3</label>
+      <choice value="0">Any</choice>
+      <choice value="4">4.0+</choice>
+      <choice value="7">7.0+</choice>
+      <choice value="9">9.0+</choice>
+      <default>0</default>
+    </input>
+    <input type="text" token="l_pub" searchWhenChanged="true" depends="$more$">
+      <label>Published from (YYYY-MM-DD)</label>
+      <default></default>
+    </input>
+    <input type="text" token="l_pubto" searchWhenChanged="true" depends="$more$">
+      <label>Published to</label>
+      <default></default>
+    </input>
+    <input type="text" token="l_add" searchWhenChanged="true" depends="$more$">
+      <label>Added to Rapid7 from</label>
       <default></default>
     </input>
     <input type="text" token="software" depends="$more$" searchWhenChanged="true">
@@ -59,7 +100,7 @@
     <panel>
       <html>
         <p class="r7-bar">
-          <button class="btn" data-r7-toggle="more">CVE not in Rapid7 yet? Software and versions ▾ (also environment, application)</button>
+          <button class="btn" data-r7-toggle="more">More filters ▾ (CVSS, dates; CVE not in Rapid7 yet: software and versions)</button>
           <a class="btn" href="r7_cve_response">Clear</a>
         </p>
       </html>
@@ -93,43 +134,110 @@
     </done>
   </search>
 
+  <!-- the tiles: one pass over the CVE list (all searches and filters applied), one row -->
+  <search id="tiles">
+    <query><![CDATA[
+| inputlookup r7_all_cves.csv
+| eval affected=if(servers>0,"yes","no")
+| search affected="$l_aff$"
+| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$cve$%"))
+| where coalesce(tonumber(cvss_v3),0)>=$l_cvss$ AND ("$l_pub$"="" OR published>="$l_pub$") AND ("$l_pubto$"="" OR published<="$l_pubto$") AND ("$l_add$"="" OR added>="$l_add$")
+| where "$l_sev$"="all" OR ("$l_sev$"="cs" AND in(severity,"Critical","Severe")) OR ("$l_sev$"="c" AND severity="Critical")
+| where "$l_win$"="any" OR published>=strftime(relative_time(now(),"$l_win$"),"%Y-%m-%d")
+| eval new24=if(published>=strftime(relative_time(now(),"-1d@d"),"%Y-%m-%d"),1,0), c=if(servers>0,cve,null())
+| lookup r7_cve_counts.csv cve AS c OUTPUT k_prod k_nonprod k_infra
+| eval k_prod=split(k_prod,";"), k_nonprod=split(k_nonprod,";"), k_infra=split(k_infra,";")
+| stats count as shown sum(new24) as new24 count(c) as affecting dc(k_prod) as prod dc(k_nonprod) as nonprod dc(k_infra) as infra
+| fillnull value=0 new24
+]]></query>
+    <refresh>1h</refresh>
+    <refreshType>delay</refreshType>
+  </search>
+
   <row>
     <panel>
-      <title>All CVEs in Rapid7 (any year; newest check first; click a CVE to check your servers)</title>
-      <input type="dropdown" token="l_aff" searchWhenChanged="true">
-        <label>Show</label>
-        <choice value="*">All CVEs</choice>
-        <choice value="yes">Only CVEs on your Active servers</choice>
-        <default>*</default>
-      </input>
-      <input type="dropdown" token="l_cvss" searchWhenChanged="true" depends="$more$">
-        <label>CVSS v3</label>
-        <choice value="0">Any</choice>
-        <choice value="7">7.0+</choice>
-        <choice value="9">9.0+</choice>
-        <default>0</default>
-      </input>
-      <input type="text" token="l_pub" searchWhenChanged="true" depends="$more$">
-        <label>Published from (YYYY-MM-DD)</label>
-        <default></default>
-      </input>
+      <single>
+        <title>New CVEs published in the last 24 h</title>
+        <search base="tiles">
+          <query>| fields new24</query>
+        </search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>CVEs shown</title>
+        <search base="tiles">
+          <query>| fields shown</query>
+        </search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Affecting your servers</title>
+        <search base="tiles">
+          <query>| fields affecting</query>
+        </search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Prod servers affected (DC + DR)</title>
+        <search base="tiles">
+          <query>| fields prod</query>
+        </search>
+        <option name="colorMode">block</option>
+        <option name="useColors">1</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Non-prod servers affected</title>
+        <search base="tiles">
+          <query>| fields nonprod</query>
+        </search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>INFRA servers affected</title>
+        <search base="tiles">
+          <query>| fields infra</query>
+        </search>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+  </row>
+
+
+  <row>
+    <panel>
+      <title>All CVEs in Rapid7, newest release first (any year; click a CVE to check your servers)</title>
       <table>
         <search>
           <query><![CDATA[
 | inputlookup r7_all_cves.csv
 | eval affected=if(servers>0,"yes","no")
 | search affected="$l_aff$"
-| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$cve$%")) AND coalesce(tonumber(cvss_v3),0)>=$l_cvss$ AND ("$l_pub$"="" OR published>="$l_pub$")
-| eval new=if(added>=strftime(relative_time(now(),"-1d@d"),"%Y-%m-%d"),"NEW",""), rapid7_checks=mvjoin(mvindex(rapid7_checks,0,4),", ")
+| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$cve$%"))
+| where coalesce(tonumber(cvss_v3),0)>=$l_cvss$ AND ("$l_pub$"="" OR published>="$l_pub$") AND ("$l_pubto$"="" OR published<="$l_pubto$") AND ("$l_add$"="" OR added>="$l_add$")
+| where "$l_sev$"="all" OR ("$l_sev$"="cs" AND in(severity,"Critical","Severe")) OR ("$l_sev$"="c" AND severity="Critical")
+| where "$l_win$"="any" OR published>=strftime(relative_time(now(),"$l_win$"),"%Y-%m-%d")
+| eval new=if(published>=strftime(relative_time(now(),"-1d@d"),"%Y-%m-%d"),"NEW",""), rapid7_checks=mvjoin(mvindex(rapid7_checks,0,4),", ")
 | eval sw_link=if(match(coalesce(software,""), "^[A-Za-z]+-\d{4}[-:]\d+"), "", software)
-| sort 0 - added - cvss_v3
 | table new cve title severity cvss_v3 published added software platform os_list servers prod_dc prod_dr non_prod infra rapid7_checks sw_link
-| rename platform as "vendor / platform" os_list as "your servers' OS" prod_dc as "Prod · DC" prod_dr as "Prod · DR" non_prod as "Non-prod" infra as "INFRA"
+| rename platform as "vendor / platform" os_list as "your servers' OS" added as "added to Rapid7" prod_dc as "Prod · DC" prod_dr as "Prod · DR" non_prod as "Non-prod" infra as "INFRA"
 ]]></query>
           <refresh>1h</refresh>
           <refreshType>delay</refreshType>
         </search>
-        <fields>["new","cve","title","severity","cvss_v3","published","added","software","vendor / platform","your servers' OS","servers","Prod · DC","Prod · DR","Non-prod","INFRA","rapid7_checks"]</fields>
+        <fields>["new","cve","title","severity","cvss_v3","published","added to Rapid7","software","vendor / platform","your servers' OS","servers","Prod · DC","Prod · DR","Non-prod","INFRA","rapid7_checks"]</fields>
         <option name="count">25</option>
         <option name="drilldown">row</option>
         <drilldown>
@@ -146,7 +254,7 @@
         </format>
       </table>
       <html>
-        <p style="color:#a9b4bf">From the app's full Rapid7 check catalog (search head, refreshed daily) and the hourly server counts per CVE (lookup r7_all_cves.csv, hourly). The list shows the newest 50,000 matches; use the search box to find any older CVE. Rollup checks (more than 20 CVEs) are left out of this list. Server counts include checks the catalog does not have yet when the check ID contains the CVE.</p>
+        <p style="color:#a9b4bf">Sorted by published (release) date, newest first; CVEs published the same day are ordered by CVSS. NEW = published today or yesterday. From the app's full Rapid7 check catalog (search head, refreshed daily) and the hourly server counts per CVE (lookup r7_all_cves.csv). Rollup checks (more than 20 CVEs) are left out. Server counts are Active servers only, and include checks the catalog does not have yet when the check ID contains the CVE.</p>
       </html>
     </panel>
   </row>
@@ -154,7 +262,7 @@
   <row rejects="$ready$">
     <panel>
       <html>
-        <p style="padding:10px 14px;border:1px solid #2b4a6b;background:#13202d;color:#9fd1ff;border-radius:4px">Click a CVE in the list (or type a full CVE ID in the search box), or give the software and vulnerable versions under "CVE not in Rapid7 yet?". The panels below appear once a CVE or software is given.</p>
+        <p style="padding:10px 14px;border:1px solid #2b4a6b;background:#13202d;color:#9fd1ff;border-radius:4px">Click a CVE in the list (or type a full CVE ID in the search box), or give the software and vulnerable versions under More filters. The panels below appear once a CVE or software is given.</p>
       </html>
     </panel>
   </row>
@@ -312,7 +420,7 @@
       <table>
         <search>
           <query><![CDATA[
-| r7rescan cve=$cve_id|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="CVE response"
+| r7rescan cve=$cve_id|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="CVEs"
 ]]></query>
           <done>
             <condition match="$job.resultCount$ &gt; 0">

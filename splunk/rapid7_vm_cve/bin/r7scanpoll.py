@@ -119,7 +119,7 @@ class R7ScanPoll(GeneratingCommand):
 
     @staticmethod
     def _do_solutions(svc, client, kv, pending):
-        """Fetch Rapid7 fixes asked for on the All CVEs page (check-level and per server) into r7_solutions."""
+        """Fetch Rapid7 fixes asked for on the CVEs page (check-level and per server) into r7_solutions."""
         cache = L.kv(svc, "r7_solutions")
         n = 0
         for req in pending:
