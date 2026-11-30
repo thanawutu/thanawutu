@@ -42,7 +42,7 @@ import xml.etree.ElementTree as ET
 from urllib import error, parse, request
 
 APP = "rapid7_vm_cve"
-VERSION = "1.3 (for app 1.2.0)"
+VERSION = "1.4 (for app 1.2.1)"
 
 WRITE_PATTERNS = [
     r"dryrun\s*=\s*(false|f|0|no)\b",
@@ -443,7 +443,7 @@ def main():
     fill.update({"f_title": S["title"], "ranges": "< 999", "announced": S["from"], "q_ver": S["version"],
                  "product": S["product"],
                  # 1.2.0 single search boxes
-                 "f_q": S["os"], "l_q": S["cve"], "s_q": S["os"], "inv_q": S["product"], "d_q": "CVE", "j_q": "JOB",
+                 "f_q": S["os"], "s_q": S["os"], "inv_q": S["product"], "d_q": "CVE", "j_q": "JOB",
                  "c_q": S["os"], "w_q": "CVE", "am_q": S["os"]})
     # tokens that panels need to be shown (clicks, buttons) - set on every page
     shown = {"ready": "1", "preview_nonce": "test", "launch_nonce": "", "asset": S["aid"], "asset_name": S["host"],
@@ -471,6 +471,7 @@ def main():
             base_tokens["cve"] = S["saved"]
         if name == "r7_cve_response":
             base_tokens["cve"] = S["cve"]  # the page's panels appear once a CVE is entered
+            base_tokens["cve_id"] = S["cve"]
         if not S["job"]:
             base_tokens.pop("job_id", None)
             base_tokens.pop("job", None)

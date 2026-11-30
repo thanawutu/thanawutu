@@ -328,5 +328,16 @@ class SafetyNetTests(unittest.TestCase):
             L.oneshot, Q.latest_run = orig, orig_run
 
 
+class CatalogComponent(unittest.TestCase):
+    def test_component_names(self):
+        cases = [("Alma Linux: CVE-2026-130971: Important: webkit2gtk3 security update (Multiple Advisories)", "Alma Linux", "webkit2gtk3"),
+                 ("Red Hat: CVE-2024-4577: php: argument injection (RHSA-2024:1)", "Red Hat", "php"),
+                 ("Oracle Linux: CVE-2025-1: Moderate: openssl bug fix and enhancement update", "Oracle Linux", "openssl"),
+                 ("IBM AIX: python_advisory23 (CVE-2026-115506): Vulnerability in python affects AIX", "IBM AIX", "IBM AIX")]
+        for title, plat, want in cases:
+            self.assertEqual(L.catalog_component(title, plat), want, title)
+        self.assertEqual(L.vuln_catalog_doc({"id": "x", "title": cases[0][0]})["component"], "webkit2gtk3")
+
+
 if __name__ == "__main__":
     unittest.main()

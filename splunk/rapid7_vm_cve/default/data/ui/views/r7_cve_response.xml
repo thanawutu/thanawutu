@@ -1,31 +1,31 @@
 <form version="1.1" theme="dark" script="r7_actions.js">
   <label>All CVEs</label>
-  <description>Every CVE Rapid7 has a check for, any year, with the Active servers it affects. Click a CVE (or type one and Submit) to see each affected server, the installed version of the affected software or OS, scan freshness and verdict; get Rapid7's fix; rescan on the least busy engine. For a CVE Rapid7 has no check for yet, open "CVE not in Rapid7 yet?" and give the software and vulnerable versions. INACTIVE and DECOMMISSION servers are hidden and never rescanned.</description>
+  <description>Every CVE Rapid7 has a check for, any year, with the Active servers it affects. One search box: type a CVE ID, title, software, vendor or OS to filter the list; click a CVE (or type a full CVE ID) to see each affected server, the installed version of the affected software or OS, scan freshness and verdict; get Rapid7's fix; rescan on the least busy engine. For a CVE Rapid7 has no check for yet, open "CVE not in Rapid7 yet?" and give the software and vulnerable versions. INACTIVE and DECOMMISSION servers are hidden and never rescanned.</description>
 
   <search id="servers" depends="$ready$">
     <query><![CDATA[
-| r7cve cve=$cve|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$
+| r7cve cve=$cve_id|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$
 ]]></query>
   </search>
 
-  <fieldset submitButton="true" autoRun="true">
-    <input type="text" token="cve" id="r7q2">
-      <label>CVE ID</label>
+  <fieldset submitButton="false" autoRun="true">
+    <input type="text" token="cve" id="r7q" searchWhenChanged="true">
+      <label>Search CVE, title, software, vendor or OS (a full CVE ID opens its servers)</label>
       <default></default>
     </input>
-    <input type="text" token="software" depends="$more$">
+    <input type="text" token="software" depends="$more$" searchWhenChanged="true">
       <label>Software (if not saved), e.g. PHP or Apache*HTTP*</label>
       <default></default>
     </input>
-    <input type="text" token="ranges" depends="$more$">
+    <input type="text" token="ranges" depends="$more$" searchWhenChanged="true">
       <label>Vulnerable versions, e.g. 8.1 &lt; 8.1.34 ; 8.2 &lt; 8.2.29</label>
       <default></default>
     </input>
-    <input type="text" token="announced" depends="$more$">
+    <input type="text" token="announced" depends="$more$" searchWhenChanged="true">
       <label>Announced (YYYY-MM-DD [HH:MM])</label>
       <default></default>
     </input>
-    <input type="dropdown" token="env" depends="$more$">
+    <input type="dropdown" token="env" depends="$more$" searchWhenChanged="true">
       <label>Environment</label>
       <choice value="">All</choice>
       <choice value="Prod">Prod (DC + DR)</choice>
@@ -37,7 +37,7 @@
       <choice value="Non-prod · DEV">Non-prod · DEV</choice>
       <default></default>
     </input>
-    <input type="text" token="app" depends="$more$">
+    <input type="text" token="app" depends="$more$" searchWhenChanged="true">
       <label>Application (CMDB appname, optional)</label>
       <default></default>
     </input>
@@ -68,7 +68,7 @@
 
   <!-- shows the panels only when a CVE or software is given, instead of an error -->
   <search base="servers">
-    <query>| stats values(product) as p values(vuln_ids) as v | eval v=mvindex(v,0) | lookup r7_vuln_catalog_lookup vuln_id AS v OUTPUT component | eval label=case(mvcount(p)>0, mvjoin(mvindex(p,0,2),", "), isnotnull(component) AND component!="", component, true(), "the affected software or OS") | table label</query>
+    <query>| stats values(product) as p values(vuln_ids) as v | eval v=mvindex(v,0) | lookup r7_vuln_catalog_lookup vuln_id AS v OUTPUT component title | `r7_fix_component` | eval label=case(mvcount(p)>0, mvjoin(mvindex(p,0,2),", "), isnotnull(component) AND component!="", component, true(), "the affected software or OS") | table label</query>
     <done>
       <condition match="'job.resultCount' &gt; 0">
         <set token="sel_sw">$result.label$</set>
@@ -80,12 +80,14 @@
   </search>
 
   <search>
-    <query>| makeresults | eval ok=if(len(trim("$cve$"))&gt;0 OR len(trim("$software$"))&gt;0, 1, 0)</query>
+    <query>| makeresults | eval cid=upper(trim("$cve$")), cid=if(match(cid,"^CVE-\d{4}-\d+$$"), cid, ""), ok=if(cid!="" OR len(trim("$software$"))&gt;0, 1, 0)</query>
     <done>
       <condition match="'result.ok' == 1">
+        <set token="cve_id">$result.cid$</set>
         <set token="ready">1</set>
       </condition>
       <condition>
+        <set token="cve_id"></set>
         <unset token="ready"></unset>
       </condition>
     </done>
@@ -94,10 +96,6 @@
   <row>
     <panel>
       <title>All CVEs in Rapid7 (any year; newest check first; click a CVE to check your servers)</title>
-      <input type="text" token="l_q" id="r7q" searchWhenChanged="true">
-        <label>Search CVE, title, software, vendor or OS</label>
-        <default></default>
-      </input>
       <input type="dropdown" token="l_aff" searchWhenChanged="true">
         <label>Show</label>
         <choice value="*">All CVEs</choice>
@@ -121,7 +119,7 @@
 | inputlookup r7_all_cves.csv
 | eval affected=if(servers>0,"yes","no")
 | search affected="$l_aff$"
-| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$l_q$%")) AND coalesce(tonumber(cvss_v3),0)>=$l_cvss$ AND ("$l_pub$"="" OR published>="$l_pub$")
+| where like(lower(cve." ".coalesce(title,"")." ".coalesce(software,"")." ".coalesce(platform,"")." ".coalesce(os_list,"")), lower("%$cve$%")) AND coalesce(tonumber(cvss_v3),0)>=$l_cvss$ AND ("$l_pub$"="" OR published>="$l_pub$")
 | eval new=if(added>=strftime(relative_time(now(),"-1d@d"),"%Y-%m-%d"),"NEW",""), rapid7_checks=mvjoin(mvindex(rapid7_checks,0,4),", ")
 | eval sw_link=if(match(coalesce(software,""), "^[A-Za-z]+-\d{4}[-:]\d+"), "", software)
 | sort 0 - added - cvss_v3
@@ -156,7 +154,7 @@
   <row rejects="$ready$">
     <panel>
       <html>
-        <p style="padding:10px 14px;border:1px solid #2b4a6b;background:#13202d;color:#9fd1ff;border-radius:4px">Enter a CVE ID (or click one in the latest CVEs above), or the software and vulnerable versions, then Submit. The panels below appear once a CVE or software is given.</p>
+        <p style="padding:10px 14px;border:1px solid #2b4a6b;background:#13202d;color:#9fd1ff;border-radius:4px">Click a CVE in the list (or type a full CVE ID in the search box), or give the software and vulnerable versions under "CVE not in Rapid7 yet?". The panels below appear once a CVE or software is given.</p>
       </html>
     </panel>
   </row>
@@ -276,10 +274,10 @@
 
   <row depends="$ready$">
     <panel>
-      <title>Rapid7 fix for $cve$ (all servers; and for the servers picked in 3 · Rescan)</title>
+      <title>Rapid7 fix for $cve_id$ (all servers; and for the servers picked in 3 · Rescan)</title>
       <table>
         <search>
-          <query>| r7solution cve=$cve|s$ hosts=$hosts|s$ | table scope type fix steps rapid7_check fetched</query>
+          <query>| r7solution cve=$cve_id|s$ hosts=$hosts|s$ | table scope type fix steps rapid7_check fetched</query>
           <refresh>30s</refresh>
           <refreshType>delay</refreshType>
         </search>
@@ -296,7 +294,7 @@
       <table>
         <search>
           <query><![CDATA[
-| r7rescan cve=$cve|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=true detail=true
+| r7rescan cve=$cve_id|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=true detail=true
 ]]></query>
         </search>
         <option name="count">50</option>
@@ -314,7 +312,7 @@
       <table>
         <search>
           <query><![CDATA[
-| r7rescan cve=$cve|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="CVE response"
+| r7rescan cve=$cve_id|s$ software=$software|s$ ranges=$ranges|s$ announced=$announced|s$ env=$env|s$ app=$app|s$ hosts=$hosts|s$ only_hosts=$only$ scope=affected engine=$engine|s$ dryrun=false request_id=$launch_nonce|s$ launched_from="CVE response"
 ]]></query>
           <done>
             <condition match="$job.resultCount$ &gt; 0">

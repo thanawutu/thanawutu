@@ -533,14 +533,32 @@ def solution_text(sol):
     return (sol.get("type") or "", txt(sol.get("summary")), txt(sol.get("steps")))
 
 
+SEVERITY_WORDS = ("critical", "important", "moderate", "low")
+
+
+def catalog_component(title, platform=""):
+    """Affected software named in a check title, e.g. "Red Hat: CVE-2024-1: php: ..." -> php;
+    a vendor severity label ("Alma Linux: CVE-...: Important: webkit2gtk3 security update") is skipped."""
+    m = re.search(r"CVE-\d+-\d+:\s*(.*)$", title or "")
+    if not m:
+        return platform
+    parts = [p.strip() for p in m.group(1).split(":")]
+    while parts and parts[0].lower() in SEVERITY_WORDS:
+        parts.pop(0)
+    if not parts or not parts[0]:
+        return platform
+    comp = re.sub(r"\s*\(.*$", "", parts[0])
+    comp = re.sub(r"(?i)\s+(security|bug fix|enhancement)\b.*$", "", comp).strip()
+    return comp or platform
+
+
 def vuln_catalog_doc(v):
     """KV document for one Rapid7 check (no long descriptions)."""
     title = v.get("title") or ""
     cves = v.get("cves") or []
     m = re.match(r"^([^:]+):", title)
     platform = m.group(1).strip() if m else ""
-    m = re.search(r"CVE-\d+-\d+:\s*([^:(]+?)\s*:", title)
-    component = m.group(1).strip() if m else platform
+    component = catalog_component(title, platform)
     cvss = v.get("cvss") or {}
     vid = v.get("id") or ""
     rollup = 1 if len(cves) > 20 else 0

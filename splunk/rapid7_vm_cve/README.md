@@ -7,6 +7,20 @@ It is a companion to your existing Rapid7 collector app (v1.0, sites / assets /
 scans). It does not change or replace it, and it reads the same `index=rapid7`
 and the CMDB lookups used by the "CMDB and Rapid7 Asset Mapping" dashboard.
 
+## What's new in 1.2.1
+
+- New release CVE: the server tiles (Prod, Non-prod, INFRA) now count the servers of the CVEs in the table,
+  so tiles and table always agree (before, the tiles used only the newest check's own dates).
+- Software names: a vendor severity label in a check title ("Alma Linux: CVE-...: Important: webkit2gtk3 ...")
+  is no longer taken as the software name; entries already in the catalog are corrected at search time.
+- Software & OS inventory: range status shows "-" until vulnerable versions are entered (was "Not in range").
+- New release CVE: every filter defaults to All (severity All; published All = every check added in the last
+  30 days); the Rollup checks filter is removed (rollups are listed as ROLLUP:check). The server tiles and the
+  "your servers' OS" column were also miscounted / run together before (multivalue fields flattened by join).
+- All CVEs: one search box. It filters the list (CVE, title, software, vendor, OS); a full CVE ID, or a click on a
+  CVE, opens its servers, fix and rescan panels. No Submit button.
+- Wording: the New release CVE table now says it opens All CVEs.
+
 ## What's new in 1.2.0
 
 Pages (renamed, one search box per page, "More filters" for the rest, Clear resets the page):

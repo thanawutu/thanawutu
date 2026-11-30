@@ -177,6 +177,7 @@
 | inputlookup r7_software.csv | search product="$product$"
 | stats dc(asset_id) as assets first(vendor) as vendor by version
 | r7vercheck ranges="$ranges$"
+| eval range_status=if(len(trim("$ranges$"))=0, "-", range_status)
 | table version assets range_status vendor
 | sort 0 - assets
 ]]></query>
@@ -210,6 +211,7 @@
         <search base="assets_with">
           <query><![CDATA[
 | r7vercheck ranges="$ranges$"
+| eval range_status=if(len(trim("$ranges$"))=0, "-", range_status)
 | eval ls=strptime(replace(last_scan,"Z",""),"%Y-%m-%dT%H:%M:%S"), an=if("$announced$"="", now(), strptime("$announced$","%Y-%m-%d"))
 | eval days_before=round((an-ls)/86400,0), freshness=case(isnull(ls),"None", days_before<=0,"Fresh", days_before<=7,"OK", true(),"Stale: rescan")
 | eval appname=mvjoin(appname,", ")

@@ -302,6 +302,7 @@ $sw_join$
 | stats min(since) as first_found values(ports) as ports by vuln_id
 | rename vuln_id as vuln_ids
 | lookup r7_vuln_catalog_lookup vuln_id AS vuln_ids OUTPUT title component severity cvss_v3 published added cve_count cves_str
+| `r7_fix_component`
 | eval cve=if(tonumber(cve_count)>20, "ROLLUP (".cve_count." CVEs)", replace(cves_str,"\|",", "))
 | search severity="$d_sev$"
 | where like(lower(coalesce(cve,"")." ".coalesce(title,"")." ".coalesce(component,"")), lower("%$d_q$%")) AND coalesce(tonumber(cvss_v3),0)>=$d_cvss$

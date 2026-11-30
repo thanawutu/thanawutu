@@ -176,7 +176,7 @@ if __name__ == "__main__":
     J = "JOB-20261130155936-BJAW"
     extra = {
         "r7_cve_overview.xml": {"more": "1"},
-        "r7_cve_response.xml": {"cve": "CVE-2004-234603", "software": "", "ranges": "", "ready": "1", "only": "false",
+        "r7_cve_response.xml": {"cve": "CVE-2004-234603", "cve_id": "CVE-2004-234603", "software": "", "ranges": "", "ready": "1", "only": "false",
                                 "hosts": "", "preview_nonce": "x", "launch_nonce": "E2E-L1", "job_id": J, "engine": "auto",
                                 "sel_sw": "Debian", "more": "1"},
         "r7_impacted_assets.xml": {"asset": "10000", "asset_name": "srv0000", "r_hosts": "10000", "preview_nonce": "x",
