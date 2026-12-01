@@ -1,0 +1,10 @@
+<dashboard version="1.1" theme="dark" hideFilters="true">
+  <label>Imperva IOC Block V2 – older detections (moved)</label>
+  <row>
+    <panel>
+      <html>
+        <div style="font-size:15px;padding:8px">Older detections are now on the <a href="imperva_ioc_block?form.d_rng=30">Block (detections)</a> page: choose <b>Detected in the last 30 days</b> or <b>90 days</b>.</div>
+      </html>
+    </panel>
+  </row>
+</dashboard>
