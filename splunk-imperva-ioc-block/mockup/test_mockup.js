@@ -22,10 +22,10 @@ const wait = ms => page.waitForTimeout(ms);
   // ---------------- general
   T('General', 'page loads without JavaScript error', errs.length === 0, errs.join(' | '));
   const tabs = await page.locator('.tabs a').evaluateAll(a => a.map(x => x.dataset.page));
-  T('General', '5 tabs (Block, Older, Blocked/Unblock/Auto, Rules, Audit)', tabs.join(',') === 'dash,history,blocked,rules,audit', tabs.join(','));
-  for (const [h, title] of [['history', 'Older detections'], ['blocked', 'Blocked IPs / Unblock / Auto unblock'], ['rules', 'Detection rules'], ['audit', 'Audit log'], ['', 'IOC Block']]) {
+  T('General', '4 tabs (Block – detections, Blocked/Unblock/Auto, Rules, Audit) – Older merged into Block', tabs.join(',') === 'dash,blocked,rules,audit', tabs.join(','));
+  for (const [h, title] of [['history', 'IOC Block'], ['blocked', 'Blocked IPs / Unblock / Auto unblock'], ['rules', 'Detection rules'], ['audit', 'Audit log'], ['', 'IOC Block']]) {
     await go(h);
-    const vis = await page.locator('#v-' + (h || 'dash')).isVisible();
+    const vis = await page.locator('#v-' + (h && h !== 'history' ? h : 'dash')).isVisible();   // #history = merged into Block
     T('General', `tab #${h || 'dash'} opens its page and title`, vis && (await txt('#pageTitle')).includes(title), await txt('#pageTitle'));
   }
   await go('auto');
@@ -57,7 +57,7 @@ const wait = ms => page.waitForTimeout(ms);
   T('Block 7d', 'Found: blocked in another policy (rule name) -> included in Unblock', /185\.220\.101\.47[\s\S]*already BLOCKED in policy 1000001 Block DDoS policy[\s\S]*included in Unblock \(policy 1000001\)/.test(find));
   T('Block 7d', 'Found: allowed IP -> neither Block nor Unblock', /20\.20\.20\.20[\s\S]*ALLOWED[\s\S]*not blocked again/.test(find));
   T('Block 7d', 'Found: allowed IP cannot be blocked', /20\.20\.20\.20[\s\S]*ALLOWED/.test(find));
-  T('Block 7d', 'Found: IP on the other page', /45\.95\.147\.236[\s\S]*Older detections page[\s\S]*included in Block/.test(find));
+  T('Block 7d', 'Found: IP outside the period says choose a longer period', /45\.95\.147\.236[\s\S]*choose a longer period[\s\S]*included in Block/.test(find));
   T('Block 7d', 'Found: not found anywhere -> can be blocked', /203\.0\.113\.10[\s\S]*not found anywhere[\s\S]*included in Block/.test(find));
   T('Block 7d', 'Block button counts the 2 blockable typed IPs', (await txt('#d_run')).includes('Block 2'), await txt('#d_run'));
   T('Block 7d', 'Unblock button shown for the 2 blocked typed IPs', await page.locator('#d_un').isVisible() && (await txt('#d_un')).includes('Unblock 2'), await txt('#d_un'));
@@ -99,30 +99,28 @@ const wait = ms => page.waitForTimeout(ms);
   T('Block 7d', 'search finds the hidden IP: hidden by Not block, can still be blocked', /hidden by Not block[\s\S]*can still be blocked/.test(await txt('#d_find')));
   await page.fill('#d_q', ''); await wait(100);
 
-  // ---------------- page 2: Older detections
-  await go('history');
-  T('Older', 'chart of 30 days drawn', await page.locator('#chart30 svg g.day').count() === 30);
+  // ---------------- same page: Detected in the last 1 / 7 / 30 / 90 days (Older detections merged)
   const counts = {};
-  for (const v of ['30', '90', 'all']) { await page.selectOption('#h_rng', v); await wait(150); counts[v] = (await rows('#h_tbl')).length; }
-  T('Older', 'Detected range 8-30 / 31-90 / all changes rows', counts.all >= counts['30'] && counts.all >= counts['90'] && counts.all === num(await txt('#nHist')), JSON.stringify(counts));
-  T('Older', 'title follows the range', (await txt('#h_title')).includes('older than 7 days'));
-  T('Older', 'no Not blocked (hidden) table any more', await page.locator('#nb_tbl').count() === 0 && !(await txt('#v-history')).includes('Not blocked (hidden)'));
-  T('Older', 'hidden IP stays hidden until it is detected again', !(await rows('#h_tbl')).includes(ip2) && !(await rows('#h_tbl')).includes('118.193.33.60'));
-  const hIp = (await rows('#h_tbl'))[0];
-  await page.click(`#h_tbl tr[data-ip="${hIp}"] td.ip`); await page.fill('#h_desc', 'old finding'); await page.click('#h_run'); await wait(1900);
-  T('Older', 'Block from the Older page works', (await txt('#h_res')).includes('✔ Block 1 IP') && !(await rows('#h_tbl')).includes(hIp));
-  // search an IP that is already blocked (another policy) -> only Unblock
+  for (const v of ['1', '7', '30', '90']) { await page.selectOption('#d_rng', v); await wait(150); counts[v] = (await rows('#d_tbl')).length; }
+  T('Older', 'period 1 / 7 / 30 / 90 days changes the rows (longer = more)', counts['1'] <= counts['7'] && counts['7'] <= counts['30'] && counts['30'] <= counts['90'] && counts['90'] > counts['7'], JSON.stringify(counts));
+  T('Older', 'title, KPI and tab count follow the period', (await txt('#d_title')).includes('last 90 days') && (await txt('#kDetSub')).includes('last 90 days') && num(await txt('#nDash')) === counts['90']);
+  T('Older', '30 / 90 days: WAF 30-day columns + WAF last seen, chart of 30 days', (await page.evaluate(() => document.querySelector('#d_tbl').parentNode.querySelector('thead').textContent)).includes('WAF last seen') && (await page.evaluate(() => document.querySelector('#d_tbl').parentNode.querySelector('thead').textContent)).includes('(30d)') && await page.locator('#chart7 svg g.day').count() === 30);
+  T('Older', 'hidden IP stays hidden until it is detected again', !(await rows('#d_tbl')).includes(ip2) && !(await rows('#d_tbl')).includes('118.193.33.60'));
+  const old = (await rows('#d_tbl')).find(ip => !dRows0.includes(ip));
+  await page.click(`#d_tbl tr[data-ip="${old}"] td.ip`); await page.fill('#d_desc', 'old finding'); await page.click('#d_run'); await wait(1900);
+  T('Older', 'Block an older detection (90 days) works', (await txt('#d_res')).includes('✔ Block 1 IP') && !(await rows('#d_tbl')).includes(old), old);
   const nBlk1 = num(await txt('#nBlk'));
-  await page.fill('#h_q', '45.9.20.18, 203.0.113.10'); await page.fill('#h_tk', '1000301'); await page.fill('#h_desc', 'false positive'); await wait(150);
-  T('Older', 'mixed typed IPs: Block 1 (not blocked), Unblock 1 (blocked)', (await txt('#h_run')).includes('Block 1 IP') && (await txt('#h_un')).includes('Unblock 1 IP'), (await txt('#h_run')) + ' / ' + (await txt('#h_un')));
-  T('Older', 'Found says which policy the Unblock removes it from', /45\.9\.20\.18[\s\S]*already BLOCKED in policy 1000003[\s\S]*included in Unblock \(policy 1000003\)/.test(await txt('#h_find')));
-  await page.click('#h_un'); await wait(1900);
-  const hu = await txt('#h_res');
+  await page.fill('#d_q', '45.9.20.18, 203.0.113.10'); await page.fill('#d_tk', '1000301'); await page.fill('#d_desc', 'false positive'); await wait(150);
+  T('Older', 'mixed typed IPs: Block 1 (not blocked), Unblock 1 (blocked)', (await txt('#d_run')).includes('Block 1 IP') && (await txt('#d_un')).includes('Unblock 1 IP'), (await txt('#d_run')) + ' / ' + (await txt('#d_un')));
+  T('Older', 'Found says which policy the Unblock removes it from', /45\.9\.20\.18[\s\S]*already BLOCKED in policy 1000003[\s\S]*included in Unblock \(policy 1000003\)/.test(await txt('#d_find')));
+  await page.click('#d_un'); await wait(1900);
+  const hu = await txt('#d_res');
   T('Older', 'Unblock from the search box: verified, policy 1000003', hu.includes('✔ Unblock 1 IP') && hu.includes('1000003'), hu);
-  T('Older', 'unblocked IP leaves the blocked list, search box cleared', num(await txt('#nBlk')) === nBlk1 - 1 && (await page.inputValue('#h_q')) === '' && !(await page.locator('#h_un').isVisible()));
-  await page.fill('#h_q', '45.9.20.18'); await wait(150);
-  T('Older', 'searched again: not blocked any more -> only Block', (await txt('#h_run')).includes('Block 1 IP') && !(await page.locator('#h_un').isVisible()));
-  await page.fill('#h_q', ''); await wait(100);
+  T('Older', 'unblocked IP leaves the blocked list, search box cleared', num(await txt('#nBlk')) === nBlk1 - 1 && (await page.inputValue('#d_q')) === '' && !(await page.locator('#d_un').isVisible()));
+  await page.fill('#d_q', '45.9.20.18'); await wait(150);
+  T('Older', 'searched again: not blocked any more -> only Block', (await txt('#d_run')).includes('Block 1 IP') && !(await page.locator('#d_un').isVisible()));
+  await page.fill('#d_q', ''); await page.selectOption('#d_rng', '7'); await wait(150);
+  T('Older', 'back to 7 days: WAF 24 h columns and chart of 7 days', (await page.evaluate(() => document.querySelector('#d_tbl').parentNode.querySelector('thead').textContent)).includes('(24h)') && await page.locator('#chart7 svg g.day').count() === 7);
 
   // ---------------- page 3: Blocked IPs / Unblock / Auto unblock
   await go('blocked');

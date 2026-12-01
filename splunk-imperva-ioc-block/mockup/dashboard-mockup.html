@@ -193,13 +193,12 @@ td.aid:hover{background:var(--info-bg)!important}
   <div class="in">
     <div><span class="label">Apps › Imperva IOC Block</span><h1 id="pageTitle">Imperva WAF – IOC Block</h1></div>
     <div class="chips">
-      <span class="chip sim">Mockup v3.21 · simulated data</span>
+      <span class="chip sim">Mockup v3.22 · simulated data</span>
       <span class="chip">Policy 2169031 · via SOAR</span>
     </div>
   </div>
   <nav class="tabs" aria-label="Pages">
-    <a href="#" data-page="dash">⛔ Block – last 7 days<span class="cnt" id="nDash">0</span></a>
-    <a href="#history" data-page="history">🗂 Older detections<span class="cnt" id="nHist">0</span></a>
+    <a href="#" data-page="dash">⛔ Block – detections<span class="cnt" id="nDash">0</span></a>
     <a href="#blocked" data-page="blocked">🔓 Blocked IPs / Unblock · ⏱ Auto<span class="cnt" id="nBlk">0</span></a>
     <a href="#rules" data-page="rules">⚙ Detection rules</a>
     <a href="#audit" data-page="audit">📄 Audit log</a>
@@ -208,7 +207,7 @@ td.aid:hover{background:var(--info-bg)!important}
 
 <!-- ============ Page 1: dashboard (7 days, search + Block) ============ -->
 <main class="wrap" id="v-dash">
-  <div class="review"><b>Mockup v3.21 (รอ confirm ก่อนแก้ code):</b> หน้า Detection rules: ตาราง Preview แสดง <b>correlation search ที่เปิดใช้งานทั้งหมดใน ES</b> รวมตัวที่ไม่มี finding ใน 7 วัน (0) · หน้า Blocked IPs ตัวกรอง <b>Show</b> เหลือ 4 ตัว: <b>All · Cloud / shared IP · Attacking now · Unblocked</b> (Unblocked = IP ที่ unblock ใน 30 วัน ทั้งกดเองและ auto แสดงเป็นประวัติ เลือกไม่ได้) · กราฟ <b>Blocked / unblocked IPs per day</b> (หน้า Block 7 วัน และ Older detections 30 วัน) เพิ่มค่า <b>Auto unblocked</b> สีฟ้า แยกจาก Unblocked ที่กดเอง (สีเขียว) · ชี้ที่แท่งเพื่อดูจำนวนแต่ละค่า · KPI Unblocked 7 days ยังรวมทั้งกดเองและอัตโนมัติ · กด Run now ที่หน้า Audit log แล้วแท่งวันนี้จะมีสีฟ้าเพิ่ม · <b>v3.20:</b> ช่องค้นหาหน้า Block / Older detections: IP ที่<b>ถูก block อยู่แล้ว</b> (rule ของ IP นั้นตรง ๆ ใน policy ใดก็ได้) กดได้แค่ <b>🔓 Unblock</b> (ปุ่มสีเขียวโผล่มาเฉพาะตอนมี IP แบบนี้ · ปลดจาก policy ที่ถือ IP นั้น verify บน WAF และลง audit) · IP ที่<b>ยังไม่ถูก block</b> กดได้แค่ <b>⛔ Block</b> · IP ที่อยู่ใน CIDR rule ใหญ่ ให้ไป unblock rule นั้นที่หน้า Blocked IPs · ลองพิมพ์ <span class="mono">45.9.20.18, 203.0.113.10</span> · <b>v3.19:</b> เอาตาราง <b>Not blocked (hidden)</b> ออกจากหน้า Older detections: IP ที่กด Not block จะซ่อนไว้ และ<b>กลับมาที่ตาราง detect เอง</b>เมื่อมี rule detect IP นั้นใหม่ (ค้นหา IP นั้นในช่องค้นหายังเห็นว่า "hidden by Not block") · <b>v3.18:</b> Auto unblock ไม่จำกัดวันละ 50 แล้ว: ปลดทีละ <b>10 IP</b> → อ่าน policy กลับจาก WAF ตรวจว่าลบแล้ว → ค่อยยิงรอบถัดไป จนหมด (ถ้ารอบไหนตรวจไม่ผ่าน หยุดเฉพาะ policy นั้น ลองใหม่รอบถัดไป) · <b>v3.17:</b> Auto unblock run now และ log ย้ายไปหน้า <b>Audit log</b> · ช่อง VirusTotal = คะแนน (คลิกเปิด VirusTotal) · <b>v3.16:</b> เพิ่มคอลัมน์ <b>AbuseIPDB</b> (คะแนน % + จำนวน report 90 วัน) และ <b>GreyNoise</b> (malicious / benign / RIOT / not observed) ในหน้า Block และ Older detections · ตรวจผ่าน <b>SOAR</b> เหมือน VirusTotal เก็บ cache 24 ชม. · Suggestion ปรับตาม: AbuseIPDB ≥ 75% → BLOCK, ≥ 25% → อย่างน้อย REVIEW, GreyNoise malicious → อย่างน้อย REVIEW, GreyNoise RIOT / benign → ไม่เกิน REVIEW · IP detail มีกล่อง Threat intel และลิงก์ไปทั้ง 3 เว็บ · <b>v3.15:</b> รวมหน้า <b>Blocked IPs / Unblock</b> กับ <b>Auto unblock</b> เป็นหน้าเดียว: ตารางเดียวแสดง IP ที่ block จาก<b>ทุก policy</b> พร้อม Last attack / Attacks 24h / Unblock on / Status · เลือกแถวแล้วกด <b>🔓 Unblock</b> ทันที หรือ <b>Apply rule</b> (Keep / Default / จำนวนวัน) · แถบบนสุดบอกกฎ auto unblock (7 / 60 วัน · ทุก policy · 50 ต่อรอบ) · log ของ auto unblock อยู่ล่างสุด · <b>v3.14:</b> หน้า Auto unblock <b>ไม่มีหน้าตั้งค่าแล้ว</b> ใช้ค่าคงที่: unblock จริงทุกวัน (<b>ไม่มี Report only</b>) · cloud / shared IP <b>7 วัน</b> · IP อื่น <b>60 วัน</b> · <b>All enabled policies</b> · <b>max 50 IP ต่อรอบ</b> · <b>v3.13:</b> Auto unblock: IP <b>cloud และ shared IP</b> (เครือข่ายมือถือ) ไม่โจมตีครบ <b>7 วัน</b> → unblock · IP อื่นไม่โจมตีครบ <b>60 วัน</b> → unblock · หน้า Blocked IPs และ Auto unblock มีคอลัมน์ <b>Attacks 24h</b> (request ที่ WAF ยัง block จาก IP นั้นใน 24 ชม.) และยอดรวม · <b>v3.12:</b> ช่อง <b>Search</b> ใช้ทั้งค้นหาและ<b>เพิ่ม IP</b> (ตัดช่อง Add IPs manually ออก) · ค้นหาจาก<b>ทุกหน้าและทุก WAF policy</b>: กล่อง <b>Found</b> บอกว่า IP อยู่ที่ไหน – หน้านี้ / หน้าอื่น / <b>block แล้วใน policy ไหน วันไหน</b> / allow / Not block / <b>ไม่เจอ → นับเข้าปุ่ม Block ทันที</b> · ลองพิมพ์ <span class="mono">193.42.33.7, 185.220.101.47, 20.20.20.20, 45.95.147.236, 203.0.113.10</span> · <b>Auto unblock (V2):</b> หน้า <b>⏱ Auto unblock</b> แสดง IP ที่ถูก block จาก<b>ทุก rule / policy</b> ของ WAF · นับจาก<b>การโจมตีครั้งสุดท้าย</b> (log “Blocked IP” ของ Imperva = IP ยังส่ง request เข้ามา): IP ของ <b>cloud provider</b> ไม่โจมตีครบ <b>7 วัน</b> → unblock · IP อื่นไม่โจมตีครบ <b>60 วัน</b> → unblock · ถ้ายังโจมตีอยู่ นับใหม่อัตโนมัติ · IP ที่ไม่เคยเห็นโจมตีหลัง block นับจากวันที่ block (หรือวันที่ Splunk เห็นใน policy) · IP cloud block ได้ · Keep = ไม่ unblock · ส่วนอื่นเหมือน v3.8b</div>
+  <div class="review"><b>Mockup v3.22 (รอ confirm ก่อนแก้ code):</b> รวมหน้า <b>Block – last 7 days</b> กับ <b>Older detections</b> เป็นแท็บเดียว <b>⛔ Block – detections</b> · เลือกช่วง <b>Detected in the last 1 / 7 / 30 / 90 days</b> (ค่าเริ่มต้น 7) · ช่องค้นหา / เพิ่ม IP, Found, Block, Unblock, Not block, Select all, IP detail, Decision aid ใช้ได้ทุกช่วง · 1 / 7 วัน: คอลัมน์ WAF 24 ชม. และกราฟ 7 วัน · 30 / 90 วัน: คอลัมน์ WAF 30 วัน + WAF last seen และกราฟ 30 วัน · <b>v3.21:</b> หน้า Detection rules: ตาราง Preview แสดง <b>correlation search ที่เปิดใช้งานทั้งหมดใน ES</b> รวมตัวที่ไม่มี finding ใน 7 วัน (0) · หน้า Blocked IPs ตัวกรอง <b>Show</b> เหลือ 4 ตัว: <b>All · Cloud / shared IP · Attacking now · Unblocked</b> (Unblocked = IP ที่ unblock ใน 30 วัน ทั้งกดเองและ auto แสดงเป็นประวัติ เลือกไม่ได้) · กราฟ <b>Blocked / unblocked IPs per day</b> (หน้า Block 7 วัน และ Older detections 30 วัน) เพิ่มค่า <b>Auto unblocked</b> สีฟ้า แยกจาก Unblocked ที่กดเอง (สีเขียว) · ชี้ที่แท่งเพื่อดูจำนวนแต่ละค่า · KPI Unblocked 7 days ยังรวมทั้งกดเองและอัตโนมัติ · กด Run now ที่หน้า Audit log แล้วแท่งวันนี้จะมีสีฟ้าเพิ่ม · <b>v3.20:</b> ช่องค้นหาหน้า Block / Older detections: IP ที่<b>ถูก block อยู่แล้ว</b> (rule ของ IP นั้นตรง ๆ ใน policy ใดก็ได้) กดได้แค่ <b>🔓 Unblock</b> (ปุ่มสีเขียวโผล่มาเฉพาะตอนมี IP แบบนี้ · ปลดจาก policy ที่ถือ IP นั้น verify บน WAF และลง audit) · IP ที่<b>ยังไม่ถูก block</b> กดได้แค่ <b>⛔ Block</b> · IP ที่อยู่ใน CIDR rule ใหญ่ ให้ไป unblock rule นั้นที่หน้า Blocked IPs · ลองพิมพ์ <span class="mono">45.9.20.18, 203.0.113.10</span> · <b>v3.19:</b> เอาตาราง <b>Not blocked (hidden)</b> ออกจากหน้า Older detections: IP ที่กด Not block จะซ่อนไว้ และ<b>กลับมาที่ตาราง detect เอง</b>เมื่อมี rule detect IP นั้นใหม่ (ค้นหา IP นั้นในช่องค้นหายังเห็นว่า "hidden by Not block") · <b>v3.18:</b> Auto unblock ไม่จำกัดวันละ 50 แล้ว: ปลดทีละ <b>10 IP</b> → อ่าน policy กลับจาก WAF ตรวจว่าลบแล้ว → ค่อยยิงรอบถัดไป จนหมด (ถ้ารอบไหนตรวจไม่ผ่าน หยุดเฉพาะ policy นั้น ลองใหม่รอบถัดไป) · <b>v3.17:</b> Auto unblock run now และ log ย้ายไปหน้า <b>Audit log</b> · ช่อง VirusTotal = คะแนน (คลิกเปิด VirusTotal) · <b>v3.16:</b> เพิ่มคอลัมน์ <b>AbuseIPDB</b> (คะแนน % + จำนวน report 90 วัน) และ <b>GreyNoise</b> (malicious / benign / RIOT / not observed) ในหน้า Block และ Older detections · ตรวจผ่าน <b>SOAR</b> เหมือน VirusTotal เก็บ cache 24 ชม. · Suggestion ปรับตาม: AbuseIPDB ≥ 75% → BLOCK, ≥ 25% → อย่างน้อย REVIEW, GreyNoise malicious → อย่างน้อย REVIEW, GreyNoise RIOT / benign → ไม่เกิน REVIEW · IP detail มีกล่อง Threat intel และลิงก์ไปทั้ง 3 เว็บ · <b>v3.15:</b> รวมหน้า <b>Blocked IPs / Unblock</b> กับ <b>Auto unblock</b> เป็นหน้าเดียว: ตารางเดียวแสดง IP ที่ block จาก<b>ทุก policy</b> พร้อม Last attack / Attacks 24h / Unblock on / Status · เลือกแถวแล้วกด <b>🔓 Unblock</b> ทันที หรือ <b>Apply rule</b> (Keep / Default / จำนวนวัน) · แถบบนสุดบอกกฎ auto unblock (7 / 60 วัน · ทุก policy · 50 ต่อรอบ) · log ของ auto unblock อยู่ล่างสุด · <b>v3.14:</b> หน้า Auto unblock <b>ไม่มีหน้าตั้งค่าแล้ว</b> ใช้ค่าคงที่: unblock จริงทุกวัน (<b>ไม่มี Report only</b>) · cloud / shared IP <b>7 วัน</b> · IP อื่น <b>60 วัน</b> · <b>All enabled policies</b> · <b>max 50 IP ต่อรอบ</b> · <b>v3.13:</b> Auto unblock: IP <b>cloud และ shared IP</b> (เครือข่ายมือถือ) ไม่โจมตีครบ <b>7 วัน</b> → unblock · IP อื่นไม่โจมตีครบ <b>60 วัน</b> → unblock · หน้า Blocked IPs และ Auto unblock มีคอลัมน์ <b>Attacks 24h</b> (request ที่ WAF ยัง block จาก IP นั้นใน 24 ชม.) และยอดรวม · <b>v3.12:</b> ช่อง <b>Search</b> ใช้ทั้งค้นหาและ<b>เพิ่ม IP</b> (ตัดช่อง Add IPs manually ออก) · ค้นหาจาก<b>ทุกหน้าและทุก WAF policy</b>: กล่อง <b>Found</b> บอกว่า IP อยู่ที่ไหน – หน้านี้ / หน้าอื่น / <b>block แล้วใน policy ไหน วันไหน</b> / allow / Not block / <b>ไม่เจอ → นับเข้าปุ่ม Block ทันที</b> · ลองพิมพ์ <span class="mono">193.42.33.7, 185.220.101.47, 20.20.20.20, 45.95.147.236, 203.0.113.10</span> · <b>Auto unblock (V2):</b> หน้า <b>⏱ Auto unblock</b> แสดง IP ที่ถูก block จาก<b>ทุก rule / policy</b> ของ WAF · นับจาก<b>การโจมตีครั้งสุดท้าย</b> (log “Blocked IP” ของ Imperva = IP ยังส่ง request เข้ามา): IP ของ <b>cloud provider</b> ไม่โจมตีครบ <b>7 วัน</b> → unblock · IP อื่นไม่โจมตีครบ <b>60 วัน</b> → unblock · ถ้ายังโจมตีอยู่ นับใหม่อัตโนมัติ · IP ที่ไม่เคยเห็นโจมตีหลัง block นับจากวันที่ block (หรือวันที่ Splunk เห็นใน policy) · IP cloud block ได้ · Keep = ไม่ unblock · ส่วนอื่นเหมือน v3.8b</div>
   <section class="kpis" aria-label="Summary">
     <div class="kpi k-warn"><span class="label">Detected WAF IPs</span><span class="v" id="kDet">0</span><span class="s" id="kDetSub">last 7 days</span></div>
     <div class="kpi k-info"><span class="label">Blocked on WAF now</span><span class="v" id="kWaf">0</span><span class="s">policy 2169031 (live)</span></div>
@@ -217,12 +216,13 @@ td.aid:hover{background:var(--info-bg)!important}
     <div class="kpi k-ok"><span class="label">Unblocked 7 days</span><span class="v" id="kUn7">0</span><span class="s">from audit CSV</span></div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Blocked / unblocked IPs per day – last 7 days</h2><div class="legend"><span><i style="background:var(--crit)"></i>Blocked</span><span><i style="background:var(--ok)"></i>Unblocked (+n)</span><span><i style="background:var(--auto)"></i>Auto unblocked (+n)</span><span>30 days → Older detections</span></div></div>
+    <div class="panel-head"><h2 id="d_ctitle">Blocked / unblocked IPs per day – last 7 days</h2><div class="legend"><span><i style="background:var(--crit)"></i>Blocked</span><span><i style="background:var(--ok)"></i>Unblocked (+n)</span><span><i style="background:var(--auto)"></i>Auto unblocked (+n)</span><span>30 days → Older detections</span></div></div>
     <div class="chart-wrap" id="chart7"></div>
   </section>
   <section class="control" aria-label="Search and block">
     <div class="crow">
       <div class="field" style="flex:1 1 600px"><label for="d_q">🔎 Search or add IPs – IP / Ticket / Incident no. / Rule · searches every page and every WAF policy</label><input type="text" id="d_q" placeholder="เช่น 54.245 · 1000101 · หรือวาง IP หลายตัว 203.0.113.10, 198.51.100.7"></div>
+      <div class="field" style="flex:0 0 190px"><label for="d_rng">Detected in the last</label><select id="d_rng"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
     </div>
     <div class="result find" id="d_find" hidden></div>
     <div class="crow">
@@ -239,7 +239,7 @@ td.aid:hover{background:var(--info-bg)!important}
   <section class="panel detail" id="d_detail" hidden aria-live="polite"></section>
   <section class="panel">
     <div class="panel-head">
-      <h2>IPs detected by WAF rules – last 7 days</h2>
+      <h2 id="d_title">IPs detected by WAF rules – last 7 days</h2>
       <p>คลิกแถวเพื่อเลือก · Ticket/Incident no. เติมเลข incident จาก finding note (ตัดคำว่า ITHM ออก) · IP ที่ block แล้วจะย้ายไปหน้า Blocked IPs</p>
     </div>
     <div class="tbl-wrap"><table>
@@ -596,7 +596,7 @@ function renderDetail(page){
   const pg=P[page], el=$(pg.p+"_detail"); if(!el) return;
   const d=pg.detail&&pendingDetected().find(x=>x.ip===pg.detail);
   if(!d){ el.hidden=true; el.innerHTML=""; return; }
-  const win=page==="history"?"30d":"24h", c=ctx(d,win), W=win==="30d"?"30d":"24h", R=win==="30d"?"30d":"7d";
+  const win=isLong(page)?"30d":"24h", c=ctx(d,win), W=win==="30d"?"30d":"24h", R=win==="30d"?"30d":"7d";
   const merged={}; fullPaths(d.ip,c.w.b,BAD,3).forEach(x=>{(merged[x.p]=merged[x.p]||{p:x.p,b:0,a:0}).b+=x.n;});
   fullPaths(d.ip,c.w.a,GOOD,5).forEach(x=>{(merged[x.p]=merged[x.p]||{p:x.p,b:0,a:0}).a+=x.n;});
   const all=Object.values(merged).sort((x,y)=>(y.b+y.a)-(x.b+x.a)||y.b-x.b);
@@ -625,7 +625,9 @@ const WAF_POLICY={"185.220.101.47":"BLOCK in 1000001 Block DDoS policy","35.165.
 function wafCheck(ip){ if(!isIP(ip)) return ip+" is not an IP / CIDR"; if(onWaf(ip)) return ip+" already blocked from Splunk";
   const cp=cloudOf(ip); if(cp&&!WAF_POLICY[ip]) return ip+" is a CLOUD PROVIDER IP ("+cp+") – auto unblock after "+AU.cloud+" days without an attack";
   const p=WAF_POLICY[ip]; if(!p) return null; return p.startsWith("ALLOW")? ip+" is ALLOWED: "+p : ip+" already BLOCKED: "+p; }
-const win={dash:d=>age(d)<=7*DAY,
+const period=()=>+(($("d_rng")||{}).value||7);                 // Detected in the last N days (merged page)
+const isLong=page=>page==="history"||(page==="dash"&&period()>=30);   // 30 / 90 days: WAF columns of 30 days
+const win={dash:d=>age(d)<=period()*DAY,
   history:d=>{const r=$("h_rng").value,a=age(d); return r==="30"?a>7*DAY&&a<=30*DAY : r==="90"?a>30*DAY&&a<=90*DAY : a>7*DAY;}};
 
 const P={dash:{p:"d",act:"block",sel:new Set(),busy:false,detail:null},history:{p:"h",act:"block",sel:new Set(),busy:false,detail:null},blocked:{p:"b",act:"unblock",sel:new Set(),busy:false}};
@@ -648,8 +650,8 @@ function findIP(ip, page){
   if(b) out.push({cls:"no",txt:`already BLOCKED in policy 2169031 ${POLICY[2169031]} · blocked ${fmt(b.t)} by ${b.by} · ticket ${b.tk}`,stop:true});
   if(o) out.push({cls:"no",txt:`already BLOCKED in policy ${o.pol} ${POLICY[o.pol]} · on the policy since ${fmt(o.listed).slice(0,10)} (block date not kept by Imperva)`,stop:true});
   if(pol.startsWith("ALLOW")) out.push({cls:"al",txt:`ALLOWED by ${pol.replace(/^ALLOW in /,"policy ")} → cannot be blocked`,stop:true});
-  if(d){ const here=win[page](d), pg=here?page:(win.dash(d)?"dash":"history");
-    out.push({cls:"pg",txt:`${here?"on this page":"on the "+PAGE_NAME[pg]+" page"} · last detected ${fmt(d.last)} · ${d.rule}${d.inc!=="-"?" · ticket "+d.inc:""}`}); }
+  if(d){ const here=win[page](d);
+    out.push({cls:"pg",txt:`${here?"on this page":"detected "+Math.round(age(d)/DAY)+" days ago – choose a longer period to list it"} · last detected ${fmt(d.last)} · ${d.rule}${d.inc!=="-"?" · ticket "+d.inc:""}`}); }
   if(nb) out.push({cls:"pg",txt:`hidden by Not block (${nb.by}, ${fmt(nb.t).slice(0,10)}) – can still be blocked`});
   if(!out.length) out.push({cls:"ok",txt:"not found anywhere – can be blocked"});
   const stop=out.some(x=>x.stop);
@@ -659,15 +661,17 @@ function findIP(ip, page){
   return {lines:out, blockable:!stop, unblockable:!!unPol, unPol};
 }
 function renderDet(page){
+  if(page==="dash"){ const th=$("d_tbl").parentNode.querySelector("thead"); th.innerHTML=isLong(page)?D_HEAD30:D_HEAD24;
+    $("d_title").textContent=`IPs detected by WAF rules – last ${period()} day${period()===1?"":"s"}, not blocked yet${isLong(page)?" · WAF activity of the last 30 days":""}`; }
   const pg=P[page], rows=detRows(page), q=$(pg.p+"_q").value.trim();
   $(pg.p+"_tbl").innerHTML=rows.map(d=>{
-    const ok=d.sug!=="DO_NOT_BLOCK"&&d.sug!=="ALREADY_BLOCKED", w=act(d.ip, page==="history"?"30d":"24h", d.last);
+    const ok=d.sug!=="DO_NOT_BLOCK"&&d.sug!=="ALREADY_BLOCKED", w=act(d.ip, isLong(page)?"30d":"24h", d.last);
     return `<tr data-ip="${d.ip}" class="${pg.sel.has(d.ip)?"selected":""}" ${cloudOf(d.ip)?`title="cloud provider IP – auto unblock after ${AU.cloud} days without an attack"`:""}>
     <td>${ok?'<span class="box"></span>':''}</td><td class="ip">${d.ip}</td><td class="nw"><a class="vt" href="https://www.virustotal.com/gui/ip-address/${d.ip}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="open the IP on VirusTotal">${d.vt}/94</a></td><td class="nw">${abCell(d.ip)}</td><td class="nw">${gnCell(d.ip)}</td><td class="small">${esc(d.rule)}</td>
     <td class="mono nw">${esc(d.inc)}</td><td><span class="pill sev-${d.sev}">${d.sev}</span></td><td class="mono nw">${fmt(d.last)}</td>
-    <td class="num">${d.n}</td><td class="num nw"><b class="bk">${w.b.toLocaleString()}</b> / <b class="al">${w.a.toLocaleString()}</b></td><td class="num nw"><b class="bk">${w.wb}</b> / <b class="al">${w.wa}</b></td><td>${pathCell(fullPaths(d.ip,w.b,BAD,3), fullPaths(d.ip,w.a,GOOD,5))}</td>${page==="history"?`<td class="mono nw">${w.last?fmt(w.last):"-"}</td>`:""}<td>${(e=>`<span class="pill ${sugPill[e.sug]}">${e.sug}</span>${e.reason?`<div class="note" style="min-width:150px">${esc(e.reason)}</div>`:""}`)(effSug(d))}</td>
-    <td class="nw">${esc(d.loc)}</td>${aidCell(d, page==="history"?"30d":"24h")}</tr>`;}).join("")
-    ||`<tr><td colspan="${page==="history"?17:16}" class="note">${q?`ไม่พบ IP ที่ตรงกับ “${esc(q)}”`:"ไม่มี IP ที่รอ block ในช่วงเวลานี้"}</td></tr>`;
+    <td class="num">${d.n}</td><td class="num nw"><b class="bk">${w.b.toLocaleString()}</b> / <b class="al">${w.a.toLocaleString()}</b></td><td class="num nw"><b class="bk">${w.wb}</b> / <b class="al">${w.wa}</b></td><td>${pathCell(fullPaths(d.ip,w.b,BAD,3), fullPaths(d.ip,w.a,GOOD,5))}</td>${isLong(page)?`<td class="mono nw">${w.last?fmt(w.last):"-"}</td>`:""}<td>${(e=>`<span class="pill ${sugPill[e.sug]}">${e.sug}</span>${e.reason?`<div class="note" style="min-width:150px">${esc(e.reason)}</div>`:""}`)(effSug(d))}</td>
+    <td class="nw">${esc(d.loc)}</td>${aidCell(d, isLong(page)?"30d":"24h")}</tr>`;}).join("")
+    ||`<tr><td colspan="${isLong(page)?17:16}" class="note">${q?`ไม่พบ IP ที่ตรงกับ “${esc(q)}”`:"ไม่มี IP ที่รอ block ในช่วงเวลานี้"}</td></tr>`;
 }
 // unblock when the IP sent no request for N days: cloud provider / shared 7, others 60 (or set per IP / Keep)
 function expInfo(b){
@@ -761,7 +765,7 @@ function renderFind(page){
   } else {
     const q=normQ($(pg.p+"_q").value), here=detRows(page).length, other=pendingDetected().filter(d=>!win[page](d)&&has(q,d.ip,d.inc,d.rule)).length;
     const blk=blocked.filter(b=>has(q,b.ip,b.tk,b.desc,b.rule)).length, oth=otherBlocked.filter(o=>has(q,o.ip,o.desc,POLICY[o.pol])).length;
-    h+=`<div class="fl"><b class="mono">“${esc(q)}”</b><span class="pg">${here} IP on this page</span><span class="pg">${other} on the ${PAGE_NAME[page==="dash"?"history":"dash"]} page</span><span class="no">${blk} blocked from Splunk (Blocked IPs page)</span><span class="no">${oth} in other WAF policies</span></div>`;
+    h+=`<div class="fl"><b class="mono">“${esc(q)}”</b><span class="pg">${here} IP on this page</span><span class="pg">${other} outside the selected period</span><span class="no">${blk} blocked from Splunk (Blocked IPs page)</span><span class="no">${oth} in other WAF policies</span></div>`;
   }
   box.innerHTML=h; box.hidden=false;
 }
@@ -788,16 +792,17 @@ function chart(el,days){
 }
 function renderKPIs(){
   const v=pendingDetected().filter(win.dash);
-  $("kDet").textContent=v.length; $("kDetSub").textContent=`last 7 days · ${esSearches.filter(e=>ruleUsed(e.name).use).length} WAF rules in use`;
+  $("kDet").textContent=v.length; $("kDetSub").textContent=`last ${period()} day${period()===1?"":"s"} · ${esSearches.filter(e=>ruleUsed(e.name).use).length} WAF rules in use`;
   $("kWaf").textContent=blocked.length;
   const td=daily[daily.length-1], yd=daily[daily.length-2], w=daily.slice(-7);
   $("kToday").textContent=td.b; $("kTodaySub").textContent=`yesterday ${yd.b}`;
   const b7=w.reduce((s,d)=>s+d.b,0); $("k7").textContent=b7; $("k7Sub").textContent=`avg ${(b7/7).toFixed(1)} / day`;
   const u7=w.reduce((s,d)=>s+d.u+(d.a||0),0); $("kUn7").textContent=u7;
-  $("nDash").textContent=v.length; $("nHist").textContent=pendingDetected().filter(d=>age(d)>7*DAY).length; $("nBlk").textContent=allBlocked().length;
-  chart("chart7",7); chart("chart30",30);
+  $("nDash").textContent=v.length; $("nBlk").textContent=allBlocked().length;
+  const cd=period()>=30?30:7; chart("chart7",cd); chart("chart30",30); $("d_ctitle").textContent=`Blocked / unblocked IPs per day – last ${cd} days`;
 }
 const hTitle={"30":"8 to 30 days ago","90":"31 to 90 days ago","all":"older than 7 days"};
+const D_HEAD24=document.querySelector("#d_tbl").parentNode.querySelector("thead").innerHTML, D_HEAD30=document.querySelector("#h_tbl").parentNode.querySelector("thead").innerHTML;
 function renderAll(){renderKPIs(); renderDet("dash"); renderDet("history"); renderDetail("dash"); renderDetail("history"); renderBlocked(); ["dash","history","blocked"].forEach(renderCtl); $("h_title").textContent="IPs detected by WAF rules – "+hTitle[$("h_rng").value];}
 
 function pick(page,ip){
@@ -828,6 +833,7 @@ Object.keys(P).forEach(page=>{const p=P[page].p;
   if(page!=="blocked") $(p+"_un").addEventListener("click",()=>unblockTyped(page));
 });
 $("h_rng").addEventListener("change",()=>{P.history.sel.clear(); renderAll();});
+$("d_rng").addEventListener("change",()=>{P.dash.sel.clear(); P.dash.detail=null; renderAll();});
 
 function notBlock(page){
   const pg=P[page]; const ips=[...pg.sel]; if(!ips.length||pg.busy) return;   // rows of the table only (not manual IPs)
@@ -950,7 +956,7 @@ $("au_run").addEventListener("click",async()=>{ const btn=$("au_run"), res=$("au
 
 const TITLES={dash:"Imperva WAF – IOC Block",history:"Imperva IOC Block – Older detections",blocked:"Imperva IOC Block – Blocked IPs / Unblock / Auto unblock",rules:"Imperva IOC Block – Detection rules",audit:"Imperva IOC Block – Audit log"};
 function route(){
-  const h0=(location.hash||"#").slice(1), h=h0==="auto"?"blocked":h0, cur=TITLES[h]?h:"dash";   // #auto = old Auto unblock page
+  const h0=(location.hash||"#").slice(1), h=h0==="auto"?"blocked":h0, cur=TITLES[h]&&h!=="history"?h:"dash";   // #history = the old Older detections page   // #auto = old Auto unblock page
   Object.keys(TITLES).forEach(k=>$("v-"+k).hidden=k!==cur);
   document.querySelectorAll(".tabs a").forEach(a=>{ if(a.dataset.page===cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   $("pageTitle").textContent=TITLES[cur];
