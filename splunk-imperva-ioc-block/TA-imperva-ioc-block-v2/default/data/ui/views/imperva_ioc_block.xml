@@ -1,17 +1,25 @@
 <form version="1.1" theme="dark" hideFilters="true" script="imperva_cells.js,imperva_form.js">
-  <label>Imperva IOC Block V2 – last 7 days</label>
-  <description>IPs detected by the WAF detection rules in the last 7 days that are not blocked yet. Click rows to select IPs, fill Ticket / Incident no. and Description, then click ⛔ BLOCK (one click, no second confirm). Older detections, Blocked IPs / Unblock, Detection rules and the Audit log are on the other pages.</description>
+  <label>Imperva IOC Block V2 – Block (detections)</label>
+  <description>IPs detected by the WAF detection rules that are not blocked yet, in the last 1 / 7 / 30 / 90 days (Detected in the last). Click rows to select IPs, fill Ticket / Incident no. and Description, then click ⛔ BLOCK (one click, no second confirm). 1 / 7 days show the WAF activity of 24 h, 30 / 90 days of 30 days with WAF last seen. Blocked IPs / Unblock, Detection rules and the Audit log are on the other pages.</description>
   <init>
     <set token="d_sel">,</set>
     <set token="d_refresh">init</set>
+    <set token="d_earliest">-7d</set>
+    <set token="d_rlabel">7 days</set>
+    <set token="d_win">24h</set>
+    <set token="d_enrich">imperva_ioc_enrich</set>
+    <set token="d_dearliest">-24h</set>
+    <set token="d_span">1h</set>
+    <set token="d_unit">hour</set>
+    <set token="d_days">7</set>
   </init>
 
 
-  <!-- detected IPs, last 7 days, not blocked from Splunk yet (re-read after every block) -->
+  <!-- detected IPs of the period, not blocked from Splunk yet (re-read after every block) -->
   <search id="det">
     <query>`imperva_ioc_detections`
 | eval _r=$d_refresh|s$</query>
-    <earliest>-7d</earliest>
+    <earliest>$d_earliest$</earliest>
     <latest>now</latest>
     <refresh>300s</refresh>
     <refreshType>delay</refreshType>
@@ -35,6 +43,72 @@
     <refreshType>delay</refreshType>
   </search>
 
+  <search id="auditc">
+    <query>| `imperva_audit_daily($d_days$)`
+| eval _r=$d_refresh|s$</query>
+    <earliest>-1m</earliest>
+    <latest>now</latest>
+    <refresh>300s</refresh>
+    <refreshType>delay</refreshType>
+  </search>
+  <row>
+    <panel>
+      <input type="dropdown" token="d_rng" searchWhenChanged="true">
+        <label>Detected in the last</label>
+        <choice value="1">1 day</choice>
+        <choice value="7">7 days</choice>
+        <choice value="30">30 days</choice>
+        <choice value="90">90 days</choice>
+        <default>7</default>
+        <change>
+          <condition value="1">
+            <set token="d_earliest">-24h</set>
+            <set token="d_rlabel">1 day</set>
+            <set token="d_win">24h</set>
+            <set token="d_enrich">imperva_ioc_enrich</set>
+            <set token="d_dearliest">-24h</set>
+            <set token="d_span">1h</set>
+            <set token="d_unit">hour</set>
+            <set token="d_days">7</set>
+            <unset token="d_detail"></unset>
+          </condition>
+          <condition value="7">
+            <set token="d_earliest">-7d</set>
+            <set token="d_rlabel">7 days</set>
+            <set token="d_win">24h</set>
+            <set token="d_enrich">imperva_ioc_enrich</set>
+            <set token="d_dearliest">-24h</set>
+            <set token="d_span">1h</set>
+            <set token="d_unit">hour</set>
+            <set token="d_days">7</set>
+            <unset token="d_detail"></unset>
+          </condition>
+          <condition value="30">
+            <set token="d_earliest">-30d@d</set>
+            <set token="d_rlabel">30 days</set>
+            <set token="d_win">30d</set>
+            <set token="d_enrich">imperva_ioc_enrich_30d</set>
+            <set token="d_dearliest">-30d@d</set>
+            <set token="d_span">1d</set>
+            <set token="d_unit">day</set>
+            <set token="d_days">30</set>
+            <unset token="d_detail"></unset>
+          </condition>
+          <condition value="90">
+            <set token="d_earliest">-90d@d</set>
+            <set token="d_rlabel">90 days</set>
+            <set token="d_win">30d</set>
+            <set token="d_enrich">imperva_ioc_enrich_30d</set>
+            <set token="d_dearliest">-30d@d</set>
+            <set token="d_span">1d</set>
+            <set token="d_unit">day</set>
+            <set token="d_days">30</set>
+            <unset token="d_detail"></unset>
+          </condition>
+        </change>
+      </input>
+    </panel>
+  </row>
   <row>
     <panel>
       <single>
@@ -45,7 +119,7 @@
         <option name="colorMode">block</option>
         <option name="rangeColors">["0xF8BE34","0xF8BE34"]</option>
         <option name="useColors">1</option>
-        <option name="underLabel">last 7 days, not blocked yet</option>
+        <option name="underLabel">last $d_rlabel$, not blocked yet</option>
       </single>
     </panel>
     <panel>
@@ -103,9 +177,9 @@
 
   <row>
     <panel>
-      <title>Blocked / unblocked IPs per day – last 7 days (30 days: Older detections page)</title>
+      <title>Blocked / unblocked IPs per day – last $d_days$ days</title>
       <chart>
-        <search base="audit7">
+        <search base="auditc">
           <query>| fields _time "Blocked IPs" "Unblocked IPs" "Auto unblocked IPs"</query>
         </search>
         <option name="charting.chart">column</option>
@@ -147,7 +221,7 @@
   | where _tk_n>0
   | eval ip="-"]
 | eval _det_inc=mvdedup(mvmap(_det_inc, replace(_det_inc, "(?i)ITHM\s*-?\s*", "")))
-| eval found=find_lines.if(isnotnull(_det_last), " ‖ pg¦detected ".strftime(_det_last, "%Y-%m-%d %H:%M")." · ".mvjoin(_det_rule, "; ").if(isnotnull(_det_inc), " · ticket ".mvjoin(_det_inc, ", "), "")." · on the ".if(_det_last>=relative_time(now(), "-7d@d"), "Block – last 7 days", "Older detections")." page", "")
+| eval found=find_lines.if(isnotnull(_det_last), " ‖ pg¦detected ".strftime(_det_last, "%Y-%m-%d %H:%M")." · ".mvjoin(_det_rule, "; ").if(isnotnull(_det_inc), " · ticket ".mvjoin(_det_inc, ", "), "").if(_det_last>=relative_time(now(), $d_earliest|s$), " · on this page", " · outside the selected period – choose a longer period to list it"), "")
 | eval found=found.if(isnotnull(_tk_ips), " ‖ ok¦ES finding with this ticket (notes, last 90 days): IP ".mvjoin(_tk_ips, ", ")." – type the IP to see where it is and block / unblock it", "")
 | eval find_rule=if(isnotnull(_det_rule), mvjoin(_det_rule, "; "), "-")
 | table ip found find_blockable find_cloud find_unblockable find_unblock_policy find_rule</query>
@@ -361,24 +435,24 @@
     <query>`imperva_waf_events` src=$d_detail|s$
 | `imperva_waf_action_class`
 | `imperva_waf_request_fields`
-| bin _time span=1h
+| bin _time span=$d_span$
 | stats count BY _time waf_class waf_atk waf_code waf_path waf_client waf_ua</query>
-    <earliest>-24h</earliest>
+    <earliest>$d_dearliest$</earliest>
     <latest>now</latest>
   </search>
   <row>
     <panel depends="$d_detail$">
-      <title>IP detail – $d_detail$ (24h) · ✖ Close = first column</title>
+      <title>IP detail – $d_detail$ ($d_win$) · ✖ Close = first column</title>
       <table>
         <search base="det">
           <query>| where src=$d_detail|s$
-| `imperva_ioc_enrich`
-| `imperva_ioc_decision_aid(24h)`
+| `$d_enrich$`
+| `imperva_ioc_decision_aid($d_win$)`
 | intelcheck field=src cache_only=true adjust=false
 | eval AbuseIPDB=if(abuse_status="ok", abuse_score."% · ".abuse_reports." reports · ".abuse_users." users · ".abuse_usage." · ".abuse_isp.if(abuse_tor="yes", " · Tor", "").if(abuse_last_reported!="-", " · last ".abuse_last_reported, ""), abuse_status)
 | eval GreyNoise=case(gn_status="ok" AND gn_riot="yes", "RIOT known service · ".gn_name, gn_status="ok", gn_classification." · ".gn_name." · last seen ".gn_last_seen, gn_status="not_found", "not observed scanning the internet", gn_status="pending" OR gn_status="rate_limited", "API reached limit (free plan: 48 new IPs per day) - checked on a later day", true(), gn_status)
 | eval Close="✖ Close", Events="🔍 all events"
-| table Close src suggestion suggestion_reason asn location VirusTotal AbuseIPDB GreyNoise "Decision aid (24h)" Events
+| table Close src suggestion suggestion_reason asn location VirusTotal AbuseIPDB GreyNoise "Decision aid ($d_win$)" Events
 | rename src AS IP, asn AS owner</query>
         </search>
         <option name="count">1</option>
@@ -415,7 +489,7 @@
             <link target="_blank">https://viz.greynoise.io/ip/$row.IP|n$</link>
           </condition>
           <condition field="Events">
-            <link target="_blank">search?q=search%20index%3Dimperva%20sourcetype%3D%22incapsula%3Acef%22%20src%3D$row.IP|u$&amp;earliest=-24h&amp;latest=now</link>
+            <link target="_blank">search?q=search%20index%3Dimperva%20sourcetype%3D%22incapsula%3Acef%22%20src%3D$row.IP|u$&amp;earliest=$d_dearliest|u$&amp;latest=now</link>
           </condition>
           <condition></condition>
         </drilldown>
@@ -424,7 +498,7 @@
   </row>
   <row>
     <panel depends="$d_detail$">
-      <title>WAF attack types (24h)</title>
+      <title>WAF attack types ($d_win$)</title>
       <table>
         <search base="d_dbase">
           <query>| where waf_atk!="-" | stats sum(count) AS requests BY waf_atk | sort 0 - requests | rename waf_atk AS "attack type"</query>
@@ -435,7 +509,7 @@
       </table>
     </panel>
     <panel depends="$d_detail$">
-      <title>Responses of requests let through (24h)</title>
+      <title>Responses of requests let through ($d_win$)</title>
       <table>
         <search base="d_dbase">
           <query>| where waf_class="allowed" | stats sum(count) AS requests BY waf_code | sort 0 - requests | rename waf_code AS "HTTP code"</query>
@@ -446,7 +520,7 @@
       </table>
     </panel>
     <panel depends="$d_detail$">
-      <title>Client (Imperva) / User-Agent (24h)</title>
+      <title>Client (Imperva) / User-Agent ($d_win$)</title>
       <table>
         <search base="d_dbase">
           <query>| stats sum(count) AS requests BY waf_client waf_ua | sort 0 - requests | head 5 | rename waf_client AS client, waf_ua AS "User-Agent"</query>
@@ -457,10 +531,10 @@
       </table>
     </panel>
     <panel depends="$d_detail$">
-      <title>Activity – requests per hour (24h)</title>
+      <title>Activity – requests per $d_unit$ ($d_win$)</title>
       <chart>
         <search base="d_dbase">
-          <query>| where waf_class="blocked" OR waf_class="allowed" | timechart span=1h sum(count) BY waf_class</query>
+          <query>| where waf_class="blocked" OR waf_class="allowed" | timechart span=$d_span$ sum(count) BY waf_class</query>
         </search>
         <option name="charting.chart">column</option>
         <option name="charting.chart.stackMode">stacked</option>
@@ -529,7 +603,7 @@
   </row>
   <row>
     <panel depends="$d_detail$">
-      <title>All paths (24h) – highest count first · host + path without query string (🔍 all events = with query string)</title>
+      <title>All paths ($d_win$) – highest count first · host + path without query string (🔍 all events = with query string)</title>
       <table id="d_paths">
         <search base="d_dbase">
           <query>| stats sum(eval(if(waf_class="blocked", count, 0))) AS Blocked sum(eval(if(waf_class="allowed", count, 0))) AS "Let through" sum(count) AS Total BY waf_path | sort 0 - Total | rename waf_path AS "host + path"</query>
@@ -543,15 +617,15 @@
 
   <row>
     <panel>
-      <title>IPs detected by WAF rules – last 7 days (click a row to select / unselect it)</title>
+      <title>IPs detected by WAF rules – last $d_rlabel$, not blocked yet · WAF activity of the last $d_win$ (click a row to select / unselect it)</title>
       <table id="det_table">
         <search base="det">
           <query>| eval _q=replace(lower(trim(replace($d_q|s$, "[*]", ""))), "^ithm[\s:#-]*", ""), _toks=split(replace(_q, "[\s,;]+", ","), ","), _hay=lower(src." ".incident_no." ".rule_name)
 | eval _ntok=mvcount(mvfilter(_toks!="")), _iptok=mvcount(mvfilter(match(_toks, "^[0-9a-f.:/]+\z") AND match(_toks, "[.:]")))
 | eval _hit=if(coalesce(_iptok, 0)>0 AND _iptok=_ntok, coalesce(mvcount(mvmap(_toks, if(_toks!="" AND like(_hay, "%"._toks."%"), 1, null()))), 0), 0)
 | where _q="" OR _hit>0 OR like(_hay, "%"._q."%")
-| `imperva_ioc_enrich`
-| `imperva_ioc_decision_aid(24h)`</query>
+| `$d_enrich$`
+| `imperva_ioc_decision_aid($d_win$)`</query>
         </search>
         <option name="count">20</option>
         <option name="wrap">true</option>
@@ -584,6 +658,10 @@
             <link target="_blank">https://viz.greynoise.io/ip/$row.src|n$</link>
           </condition>
           <condition field="Decision aid (24h)">
+            <!-- IP detail panels above the table -->
+            <set token="d_detail">$row.src$</set>
+          </condition>
+          <condition field="Decision aid (30d)">
             <!-- IP detail panels above the table -->
             <set token="d_detail">$row.src$</set>
           </condition>

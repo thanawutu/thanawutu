@@ -341,7 +341,7 @@ class TestCommand(unittest.TestCase):
     def test_greynoise_waiting_or_429_reads_api_reached_limit(self):
         macros = open(os.path.join(APP, "default", "macros.conf"), encoding="utf-8").read()
         self.assertIn('gn_status="pending" OR gn_status="rate_limited", "API reached limit"', macros)
-        for v in ("imperva_ioc_block.xml", "imperva_ioc_history.xml"):
+        for v in ("imperva_ioc_block.xml",):     # Older detections merged into Block (v3.22)
             x = open(os.path.join(APP, "default", "data", "ui", "views", v), encoding="utf-8").read()
             self.assertIn('"API reached limit (free plan: 48 new IPs per day)', x)
 
@@ -416,7 +416,7 @@ class TestConfig(unittest.TestCase):
         self.assertLess(i, j)
         self.assertLess(j, macros.index("| eval prio=case(suggestion"))       # the adjusted suggestion is sorted
         self.assertEqual(macros.count('abuse_score_txt AS "AbuseIPDB %", gn_txt AS GreyNoise'), 2)
-        for v in ("imperva_ioc_block.xml", "imperva_ioc_history.xml"):
+        for v in ("imperva_ioc_block.xml",):     # Older detections merged into Block (v3.22)
             x = self.read("default", "data", "ui", "views", v)
             self.assertIn("https://www.abuseipdb.com/check/$row.src|n$", x)
             self.assertIn("https://viz.greynoise.io/ip/$row.IP|n$", x)

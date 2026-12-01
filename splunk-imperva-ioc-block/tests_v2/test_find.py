@@ -150,7 +150,7 @@ class TestViews(unittest.TestCase):
         return open(os.path.join(APP, "default", "data", "ui", "views", v), encoding="utf-8").read()
 
     def test_find_search_on_both_detection_pages(self):
-        for v, p in (("imperva_ioc_block.xml", "d"), ("imperva_ioc_history.xml", "h")):
+        for v, p in (("imperva_ioc_block.xml", "d"),):     # Older detections merged into Block (v3.22)
             x = self.read(v)
             self.assertIn('<search id="%s_find">' % p, x)
             self.assertIn("| impervafind field=ip text_field=_text", x)
@@ -167,7 +167,7 @@ class TestViews(unittest.TestCase):
             self.assertNotIn("$_n$", x)
 
     def test_unblock_result_panel_on_both_detection_pages(self):
-        for v, p in (("imperva_ioc_block.xml", "d"), ("imperva_ioc_history.xml", "h")):
+        for v, p in (("imperva_ioc_block.xml", "d"),):     # Older detections merged into Block (v3.22)
             x = self.read(v)
             self.assertIn('<panel depends="$%s_unb_ips$">' % p, x)
             self.assertIn("| impervaautounblock action=unblock ip=$%s_unb_ips|s$ incident_no=$%s_unb_tk|s$ "
@@ -186,8 +186,29 @@ class TestViews(unittest.TestCase):
         self.assertIn("https://www.virustotal.com/gui/ip-address/$row.src|n$", x)
         self.assertNotIn("vt_score AS VT", x)
 
+    def test_older_detections_merged_into_block_with_a_period(self):
+        x = self.read("imperva_ioc_block.xml")
+        for v, label in (("1", "1 day"), ("7", "7 days"), ("30", "30 days"), ("90", "90 days")):
+            self.assertIn('<choice value="%s">%s</choice>' % (v, label), x)
+        self.assertIn('<input type="dropdown" token="d_rng" searchWhenChanged="true">', x)
+        self.assertIn("<earliest>$d_earliest$</earliest>", x)
+        for tok in ('<set token="d_enrich">imperva_ioc_enrich_30d</set>', '<set token="d_win">30d</set>',
+                    '<set token="d_earliest">-90d@d</set>', '<set token="d_earliest">-24h</set>'):
+            self.assertIn(tok, x)
+        self.assertIn("| `$d_enrich$`\n| `imperva_ioc_decision_aid($d_win$)`", x)
+        self.assertIn('<condition field="Decision aid (24h)">', x)
+        self.assertIn('<condition field="Decision aid (30d)">', x)
+        self.assertIn("| `imperva_audit_daily($d_days$)`", x)
+        self.assertIn('" · outside the selected period – choose a longer period to list it"', x)
+        self.assertNotIn("Older detections\")", x)
+        nav = open(os.path.join(APP, "default", "data", "ui", "nav", "default.xml"), encoding="utf-8").read()
+        self.assertNotIn("imperva_ioc_history", nav)
+        old = self.read("imperva_ioc_history.xml")                              # old bookmarks: a link
+        self.assertIn('href="imperva_ioc_block?form.d_rng=30"', old)
+        self.assertNotIn("<search", old)
+
     def test_no_hidden_list_and_hidden_ips_come_back_when_detected_again(self):
-        x = self.read("imperva_ioc_history.xml")
+        x = self.read("imperva_ioc_block.xml")
         self.assertNotIn("Not blocked (hidden)", x)
         self.assertNotIn("impervadismiss action=remove", x)
         macros = open(os.path.join(APP, "default", "macros.conf"), encoding="utf-8").read()

@@ -415,7 +415,7 @@ class TestDailyChart(unittest.TestCase):
         m = open(os.path.join(root, "macros.conf"), encoding="utf-8").read()
         self.assertIn('series=case(status="blocked", "Blocked IPs", user="auto-unblock", "Auto unblocked IPs", true(), "Unblocked IPs")', m)
         self.assertIn('fillnull value=0 "Blocked IPs" "Unblocked IPs" "Auto unblocked IPs"', m)
-        for v in ("imperva_ioc_block.xml", "imperva_ioc_history.xml"):
+        for v in ("imperva_ioc_block.xml",):     # Older detections merged into Block (v3.22)
             x = open(os.path.join(root, "data", "ui", "views", v), encoding="utf-8").read()
             self.assertIn('| fields _time "Blocked IPs" "Unblocked IPs" "Auto unblocked IPs"', x)
             self.assertIn('"Auto unblocked IPs":0x5A9BD5', x)
